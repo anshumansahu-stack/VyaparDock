@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useForm, FormProvider } from "react-hook-form"
-import { useLocation } from 'react-router'
+import { useLocation, useBlocker } from 'react-router'
 import FormEntry from './FormEntry/FormEntry'
 import PagePreview from './PagePreview/PagePreview'
 import { DataContext } from './DataContext'
@@ -15,6 +15,7 @@ const CreateResume = () => {
   const FORM_STEPS = ['personal_details', 'education', 'professional_experience', 'projects', 'technical_skills', 'positions_of_responsibility', 'achievements_and_certifications', 'view_form']
 
   const [Data, setData] = useState({}) // These will be passed down as context.
+  const [cache, setCache] = useState(() => localStorage.getItem('vyapardock_resume_cache'));
 
   const checkObjectEmpty = (cacheObject) => {
     for (const key in cacheObject) {
@@ -27,6 +28,11 @@ const CreateResume = () => {
     }
     return true;
   }
+  useEffect(() => {
+    
+    
+  }, [cache])
+  
 
   const handleResetAllData = () => {
     //  Wipe out background browser memory storage
@@ -85,7 +91,7 @@ const CreateResume = () => {
   `,
         })
         if (loadConfirmation.isConfirmed) {
-          toast.success("Progress restored successfully. 🎉");
+          toast.success("Progress restored successfully.");
           return parsedData
         }
         if (loadConfirmation.dismiss === Swal.DismissReason.cancel) { // **
@@ -168,7 +174,6 @@ const CreateResume = () => {
 
     // Sync to local storage
     localStorage.setItem('vyapardock_resume_cache', JSON.stringify(updatedData));
-
     toast.info("Form reset to default.");
   };
 
@@ -177,14 +182,72 @@ const CreateResume = () => {
     mode: 'onChange'
   })// Default values loaded from recent cached data
 
-  const liveData = methods.watch() //This will watch the livedata of the form
+  const { formState: { isDirty } } = methods; // or useForm()
 
   useEffect(() => {
-    // Only save if there is actually data populated to prevent overwriting with nothing
-    if (Object.keys(liveData).length > 0) {
-      localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
+    const handleBeforeUnload = (e) => { // This is the 'Leave Site?' Warning.
+      // Only trigger if there are unsaved changes
+      if (!isDirty) return;
+
+      e.preventDefault();
+      e.returnValue = ''; // requirement for modern browsers to show the prompt
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  const liveData = methods.watch() //This will watch the livedata of the form
+
+  const blocker = useBlocker( // This is for asking the save prompt
+    ({ currentLocation, nextLocation }) =>
+      isDirty && currentLocation.pathname !== nextLocation.pathname
+  );
+
+  
+  useEffect(() => {
+    if (blocker.state === "blocked") {
+      if(!cache || checkObjectEmpty(cache)){
+        blocker.proceed()
+      }
+      else{
+        Swal.fire({
+        title: 'Unsaved Changes',
+        text: 'Do you want to save your changes before leaving?',
+        icon: 'warning',
+        showDenyButton: true,
+        color: 'white',
+        customClass: {
+          popup: 'bg-moonwalker',
+          title: 'font-[Freeman] !text-[43px]',
+          htmlContainer: 'font-[Braah_One]'
+        },
+        showCancelButton: true,
+        confirmButtonText: 'Save',
+        denyButtonText: "Don't save",
+        cancelButtonText: 'Stay',
+      }).then(async (result) => {
+        if (result.isConfirmed) {
+          await localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
+          blocker.proceed(); // Save and navigate
+          toast.success('Progress saved successfully!')
+        } else if (result.isDenied) {
+          await localStorage.removeItem('vyapardock_resume_cache');
+          blocker.proceed(); // remove and navigate
+        } else if (result.dismiss === Swal.DismissReason.cancel) {
+          blocker.reset(); // dont go anywhere
+        }
+      });
     }
-  }, [liveData]) // As a side effect of change the data will be written locally onto cache
+      }
+  }, [blocker, isDirty]);
+
+  // useEffect(() => { // REMOVE THIS ON TESTING SAVE STATE
+  //   // Only save if there is actually data populated to prevent overwriting with nothing
+  //   if (Object.keys(liveData).length > 0) {
+  //     localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
+  //   }
+  // }, [liveData]) // As a side effect of change the data will be written locally onto cache
 
   const {
     register,

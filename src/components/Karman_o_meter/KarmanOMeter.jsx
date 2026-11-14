@@ -10,7 +10,7 @@ import TitleText from './ROMComps/TitleText'
 import Submitted from './ROMComps/Submitted'
 
 
-const ResumeOMeter = () => {
+const KarmanOMeter = () => {
   const [submitted, setSubmitted] = useState(true)
   const [processing, setProcessing] = useState(false)
   let obtainedScore = 5;
@@ -40,4 +40,4 @@ const ResumeOMeter = () => {
   )
 }
 
-export default ResumeOMeter
+export default KarmanOMeter

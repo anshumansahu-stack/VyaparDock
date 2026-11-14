@@ -1,11 +1,17 @@
 import React from 'react'
 import CTA1 from '../buttons/CTA1'
 import herobg from '../../assets/hero_bg.png'
+import { useState } from 'react'
+
 const Hero = () => {
+  const getRandomNumber = () => Math.floor(Math.random() * 6)
+  const heroLines=['Kickstart your career in today\'s corporate world!','Your first opportunity starts with a stronger resume.','Step into your future—one application at a time.','Build your resume. Find your fit. Start your career.','From job seeker to job-ready—let’s get you started.','Make your first impression count. Launch your career with confidence.']
+  const [heroLine]=useState(()=>heroLines[getRandomNumber()])
+  // This is called a lazy initializer. The effect is that this `useState` only runs on the initial render. 
   return (
-    <div style={{ backgroundImage: `url(${herobg})`, backgroundSize: 'cover', backgroundPosition: 'center' }} className='flex flex-col items-center rounded-[45px] justify-center h-115 px-30 pt-10 w-2/3 gap-25 mt-4'>
-      <p style={{ textShadow: '3px 3px 4px black', WebkitTextStroke: '1px black'}} className='text-white font-[Sedgwick_Ave] font-bold text-[65px] text-center w-11/12 animate-bounce'>Kickstart your career in today's Corporate world!</p>
-      <div className='flex justify-center gap-70'>
+    <div style={{ backgroundImage: `url(${herobg})`, backgroundSize: 'cover', backgroundPosition: 'center' }} className='flex flex-col items-center rounded-[45px] justify-center h-[32rem] w-[75vw] px-[5%] pt-10 gap-25 mt-4 max-w-[95%]'>
+      <p style={{ textShadow: '3px 3px 4px black', WebkitTextStroke: '1px black'}} className='text-white font-[Sedgwick_Ave] font-bold text-[3.5em] text-center w-[100%] animate-bounce h-[2.5em]'>{heroLine}</p>
+      <div className='flex justify-between w-full '>
         <CTA1 name="Analyse my Resume →" className=" text-[23px]" path='/resume_o_meter'></CTA1>
         <CTA1 name="Make a Resume →" className=" text-[23px]" path='/create_resume/personal_details'></CTA1>
       </div>

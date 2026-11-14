@@ -145,7 +145,7 @@ const PersonalDetails = () => {
               control={methods.control}
               validation={{
                 required: "Last name is required",
-                maxLength: { value: 50, message: "Must be under 50 characters" },
+                maxLength: { value: 40, message: "Must be under 40 characters" },
                 pattern: {
                   value: /^[\p{L}\s'-]+$/u,
                   message: "Only letters, spaces, hyphens, and apostrophes allowed"
@@ -164,7 +164,7 @@ const PersonalDetails = () => {
               validation={{
                 required: "Name of Current Organisation is required",
                 minLength: { value: 2, message: "Must be at least 2 characters" },
-                maxLength: { value: 100, message: "Must be under 100 characters" },
+                maxLength: { value: 40, message: "Must be under 40 characters" },
                 pattern: {
                   value: /^[\p{L}0-9\s.,'&/()-]+$/u,
                   message: "Contains invalid characters"
@@ -194,7 +194,7 @@ const PersonalDetails = () => {
               formState={methods.formState}
               control={methods.control}
               validation={{
-                maxLength: { value: 58, message: "Must be under 58 characters" },
+                maxLength: { value: 40, message: "Must be under 40 characters" },
                 pattern: {
                   value: /^[\p{L}\s.'-]+$/u,
                   message: "Only letters, spaces, and basic punctuation allowed"
@@ -211,7 +211,7 @@ const PersonalDetails = () => {
               formState={methods.formState}
               control={methods.control}
               validation={{
-                maxLength: { value: 56, message: "Must be under 56 characters" },
+                maxLength: { value: 40, message: "Must be under 40 characters" },
                 pattern: {
                   value: /^[\p{L}\s.'-]+$/u,
                   message: "Only letters, spaces, and basic punctuation allowed"

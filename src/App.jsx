@@ -14,7 +14,7 @@ import TechnicalSkills from './components/Create_Resume/FormEntry/FEComponents/O
 import PositionsOfResponsibility from './components/Create_Resume/FormEntry/FEComponents/OutletComps/PositionsOfResponsibility';
 import AchievementsAndCertifications from './components/Create_Resume/FormEntry/FEComponents/OutletComps/AchievementsAndCertifications';
 import Page from './components/Create_Resume/PagePreview/PageComponent/Page';
-import ResumeOMeter from './components/Resume_o_meter/ResumeOMeter';
+import KarmanOMeter from './components/Karman_o_meter/KarmanOMeter';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -82,7 +82,7 @@ const router = createBrowserRouter([
     element:
       <UniversalWrapper>
         <Navbar />
-        <ResumeOMeter />
+        <KarmanOMeter />
       </UniversalWrapper>
   },
   {
