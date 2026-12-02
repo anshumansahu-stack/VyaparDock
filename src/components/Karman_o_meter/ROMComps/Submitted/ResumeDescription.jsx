@@ -14,13 +14,13 @@ const ResumeDescription = () => {
   else{
     renderColor='green'
   }
-  return (
-      <div className=' w-3/5 flex items-center justify-center h-full'>
+    return (
+      <div className='w-3/5 flex items-center justify-center h-full'>
         <p 
-      className='  font-[Poppins] text-[23px] w-full text-white text-center'
-      >
-        Your Resume is <span className='font-bold' style={{color:renderColor}}>{obtainedScore}</span>% suitable for the job you have mentioned.
-      </p>
+          className='font-[Poppins] text-lg md:text-xl lg:text-2xl w-full text-white text-center leading-relaxed'
+        >
+          Your Resume is <span className='font-bold' style={{color:renderColor}}>{obtainedScore*10}</span>% suitable for the job you have mentioned.
+        </p>
       </div>
   )
 }

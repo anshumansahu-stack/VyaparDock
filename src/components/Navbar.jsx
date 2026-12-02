@@ -18,8 +18,8 @@ const Navbar = () => {
   }
   const suffix=getSuffix (location.pathname)
   return (
-    <div className='bg-black/50 w-full min-h-18.25 flex flex-row justify-between items-end rounded-b-[15px]'>
-      <p className=" font-['Freeman'] font-bold text-[43px] text-left pl-3 w-[6em]">
+    <div className='bg-black/50 w-full min-h-18.25 relative flex flex-row justify-between items-end rounded-b-[15px]'>
+      <p className=" font-['Freeman'] font-bold text-[43px] text-left pl-3 w-[6em] absolute">
         <TypeAnimation
           sequence={[
             'Vyapar',
@@ -36,15 +36,15 @@ const Navbar = () => {
         />
         <span className="text-purple-500">{suffix}</span>
       </p>
-      <div className='flex justify-between items-end h-full w-9/10 pl-15 pr-10  '>
-        <div className=' px-2 pt-2 w-2/5 flex flex-row justify-start items-end gap-10 '>
-          <Navbutton name="Home" path='/'></Navbutton>
-          <Navbutton name="Hall of Recruits" path='/hall_of_recruits'></Navbutton>
-          <Navbutton name="Resume-o-meter" path='/resume_o_meter'></Navbutton>
+      <div className=' flex justify-end gap-35 items-end h-full w-9/10 pl-15 pr-10  '>
+        <div className=' px-2 pt-2 w-4/5 flex flex-row justify-end items-end gap-10 '>
+          <Navbutton className=' w-[5vw]' name="Home" path='/'></Navbutton>
+          <Navbutton className=' w-[11vw]' name="Hall of Recruits" path='/hall_of_recruits'></Navbutton>
+          <Navbutton className=' w-[12vw]' name="Karman-o-meter" path='/resume_o_meter'></Navbutton>
         </div>
-        <div className='px-2 w-50 flex flex-row justify-between'>
-          <Navbutton name="Login" path='/login'></Navbutton>
-          <Navbutton name="Sign Up" path='/sign_up'></Navbutton>
+        <div className=' px-2 w-50 flex flex-row justify-between'>
+          <Navbutton className='' name="Login" path='/login'></Navbutton>
+          <Navbutton className='' name="Sign Up" path='/sign_up'></Navbutton>
         </div>
       </div>
     </div>

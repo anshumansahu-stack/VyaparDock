@@ -1,15 +1,24 @@
 import React from 'react'
+import { useContext } from 'react'
 import Tag from '../ROMAuxilliaries/Tag'
 import TagContainer from '../ROMAuxilliaries/TagContainer'
+import { ROMContext } from '../../ROMContext'
 
 const MissingKeywords = () => {
-  return (
-    <div className=' min-h-1/7 max-h-1/6 flex items-center justify-start w-full gap-3'>
-      <p className=' min-w-[34%] text-2xl text-white font-[Archivo_Black]'>Missing Keywords:</p>
+  const { analysis } = useContext(ROMContext)
+  const missingKeywords = analysis?.missing_keywords || []
+
+    return (
+    <div className='flex flex-col items-start justify-start w-full gap-3'>
+      <p className='text-xl md:text-2xl text-white font-[Archivo_Black]'>Missing Keywords:</p>
       <TagContainer>
-        <Tag name='Tag1' />
-        <Tag name='Tag2' />
-        <Tag name='Tag3' />
+        {missingKeywords.length > 0 ? (
+          missingKeywords.map((keyword, index) => (
+            <Tag key={index} name={keyword} />
+          ))
+        ) : (
+          <Tag name="No missing keywords found" />
+        )}
       </TagContainer>
     </div>
   )

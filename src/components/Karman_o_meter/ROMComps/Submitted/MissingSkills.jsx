@@ -1,15 +1,24 @@
 import React from 'react'
+import { useContext } from 'react'
 import Tag from '../ROMAuxilliaries/Tag'
 import TagContainer from '../ROMAuxilliaries/TagContainer'
+import { ROMContext } from '../../ROMContext'
 
 const MissingSkills = () => {
-  return (
-    <div className=' min-h-1/7 max-h-1/6 flex items-center justify-start w-full gap-3'>
-      <p className=' min-w-[34%] text-2xl text-white font-[Archivo_Black]'>Missing Skills:</p>
+  const { analysis } = useContext(ROMContext)
+  const missingSkills = analysis?.missing_skills || []
+
+    return (
+    <div className='flex flex-col items-start justify-start w-full gap-3'>
+      <p className='text-xl md:text-2xl text-white font-[Archivo_Black]'>Missing Skills:</p>
       <TagContainer>
-        <Tag name='Tag1' />
-        <Tag name='Tag2' />
-        <Tag name='Tag3' />
+        {missingSkills.length > 0 ? (
+          missingSkills.map((skill, index) => (
+            <Tag key={index} name={skill} />
+          ))
+        ) : (
+          <Tag name="No missing skills found" />
+        )}
       </TagContainer>
     </div>
   )

@@ -22,6 +22,28 @@
   .animate-step-entry {
     animation: stepSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
+
+  /* Buffering symbol animation */
+  @keyframes pulse { 
+    0%, 100% { opacity: 1; } 
+    50% { opacity: 0.5; } 
+  }
+
+  .animate-pulse {
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  /* Smooth transitions for UI elements */
+  * {
+    transition-property: all;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 300ms;
+  }
+
+  /* Ensure smooth scrolling */
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 @keyframes stepSlideIn {
@@ -42,5 +64,22 @@
   .papertoprint>div {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+  }
+}
+
+/* Buffering symbol styles */
+.loading-buffering-symbol {
+  display: inline-block;
+  animation: bufferingPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes bufferingPulse {
+  0%, 100% { 
+    opacity: 1; 
+    transform: scale(1); 
+  }
+  50% { 
+    opacity: 0.5; 
+    transform: scale(1.2); 
   }
 }
