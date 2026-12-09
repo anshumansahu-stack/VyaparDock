@@ -1,0 +1,111 @@
+You are an expert Frontend UI/UX Engineer and Senior React Developer. Your task is to migrate all `resume_o_meter` / `resume-o-meter` URLs and API endpoints to `karman_o_meter` / `karman-o-meter` across the entire frontend, **completely remove the legacy `Submitted` component**, and build a dedicated **`KarmanResultsPage.jsx`** page component for `/karman-o-meter/results` with a new page header (while keeping the global `<Navbar />` completely unchanged), color-graded animated skill pills, and smooth UI transitions.
+
+### TARGET FILES TO PROBE
+Inspect ONLY the files I tag and any references to `resume_o_meter`, `resume-o-meter`, or `Submitted` across `src/`:
+- `src/App.jsx`
+- `src/config.js`
+- `src/index.css` / `src/App.css` (to add clean `@keyframes` fade-slide and pill-pop utilities)
+- `src/components/Navbar.jsx` & `src/components/Home/` (only to update links/routes from `resume-o-meter` to `karman-o-meter` without altering Navbar styling/structure)
+- `src/components/Karman_o_meter/KarmanOMeter.jsx`
+- `src/components/Karman_o_meter/ROMContext.jsx`
+- `src/components/Karman_o_meter/ROMComps/NotSubmitted.jsx`
+- `src/components/Karman_o_meter/ROMComps/Submitted.jsx` and `src/components/Karman_o_meter/ROMComps/Submitted/` (inspect only to extract required state/data keys before deleting)
+- `src/components/Create_Resume/CreateResume.jsx` (only to read optional `location.state?.suggestedSkills` banner)
+
+### BACKEND API CONTRACT & PAYLOAD NORMALIZATION
+Align `ROMContext.jsx`, `NotSubmitted.jsx`, and `KarmanResultsPage.jsx` with the expanded backend diagnostic JSON schema returned by the `/karman_o_meter` (or `/api/karman_o_meter`) endpoint:
+
+```json
+{
+  "scores": {
+    "cosine": 72.0,
+    "coverage": 82.0
+  },
+  "matched_skills": ["python", "sql"],
+  "missing_skills": ["tableau", "mysql"],
+  "matched_keywords": ["data analysis", "reporting"],
+  "missing_keywords": ["etl pipeline"],
+  "summary_counts": {
+    "total_jd_skills": 4,
+    "matched_jd_skills": 2
+  },
+  "job_title": "Data Analyst"
+}
+```
+
+- **Safe Frontend Normalization:** When storing or reading results in `ROMContext.jsx` and `KarmanResultsPage.jsx`, sanitize incoming fields with safe defaults so missing/empty payloads never crash the UI:
+  - `scores.cosine` & `scores.coverage`: clamp between `0` and `100` (default `0`).
+  - `matched_skills`, `missing_skills`, `matched_keywords`, `missing_keywords`: default to `[]` if undefined/null.
+  - `summary_counts`: default to `{ total_jd_skills: 0, matched_jd_skills: 0 }`.
+  - `job_title`: optional string (fallback to `"Target Role"` or omit subtitle cleanly when empty).
+
+### IMPLEMENTATION REQUIREMENTS
+
+#### 1. Global Route & API Endpoint Migration (`resume_o_meter` → `karman_o_meter`)
+- Update every frontend route path, `<Link to="...">`, `navigate(...)` call, config endpoint URL, and `fetch`/`axios` API call across `src/` from `resume-o-meter` / `resume_o_meter` to `karman-o-meter` / `karman_o_meter`.
+- Keep the existing `<Navbar />` layout, styling, and structure intact—only update its destination link to `/karman-o-meter`.
+
+#### 2. Remove `Submitted` Component & Create Standalone `KarmanResultsPage.jsx`
+- **Delete Legacy Component:** Completely remove `src/components/Karman_o_meter/ROMComps/Submitted.jsx`, the `src/components/Karman_o_meter/ROMComps/Submitted/` directory, and any imports/conditional renders of `<Submitted />` inside `KarmanOMeter.jsx`.
+- **Create New Page Component:** Build `src/components/Karman_o_meter/KarmanResultsPage.jsx` (and modular subcomponents inside `src/components/Karman_o_meter/ResultsComps/` such as `ScoreGauge.jsx`) rendered at route `/karman-o-meter/results`.
+- **Shared Context & Persistence:**
+  - In `src/App.jsx`, wrap both `/karman-o-meter` and `/karman-o-meter/results` inside `ROMContext`'s provider.
+  - On form submission success in `NotSubmitted.jsx` / `ROMContext.jsx`, persist the normalized API response to `sessionStorage` (`karman_results`) and navigate to `/karman-o-meter/results`.
+  - Inside `KarmanResultsPage.jsx`, read results from `ROMContext` or fallback to `sessionStorage`. If neither contains valid results, redirect cleanly to `/karman-o-meter`.
+- **Page Header (Below Unchanged Global Navbar):** Render a clean, dedicated results page header (`Karman-o-meter Audit Report`, target `job_title` subtitle if available, a JD skill ratio pill `{summary_counts.matched_jd_skills}/{summary_counts.total_jd_skills} JD Skills Matched` when `total_jd_skills > 0`, and a quick status timestamp/badge) distinct from the input page header.
+
+#### 3. Dual-Tone SVG Semi-Circular Gauge + Cosine/Coverage Switch (`ScoreGauge.jsx`)
+- Create `src/components/Karman_o_meter/ResultsComps/ScoreGauge.jsx` and remove legacy `meter.png` and `hook.png` usage.
+- **Score Metric Switch (Cosine Default):** Add a segmented toggle switch (`Cosine Match` [default] vs. `JD Coverage`) that switches the active displayed score between `scores.cosine` and `scores.coverage` with a brief tooltip/caption explaining each metric.
+- **Dual-Tone SVG Arcs:** Inside `viewBox="0 0 200 115"`, render two overlapping `<path>` elements with `d="M 15 100 A 85 85 0 0 1 185 100"`, `fill="none"`, `strokeWidth="14"`, and `strokeLinecap="round"`:
+  1. **Background Track Arc (Weak / Gap):** Muted rose stroke (`rgba(244, 63, 94, 0.25)`) spanning `circumference = Math.PI * 85`.
+  2. **Foreground Progress Arc (Strong Match):** Dynamic emerald (`#10b981` for `>= 70%`) or amber (`#f59e0b` for `< 70%`) stroke animated via `strokeDasharray={circumference}` and `strokeDashoffset={circumference - (activeScore / 100) * circumference}`.
+- Center the bold score (`{activeScore}%`) inside the arc, paired with a qualitative tier pill (`Strong Match`, `Moderate Match`, `Needs Optimization`) and a two-dot legend (`● Strong Match` vs. `● Skill Gap`).
+
+#### 4. Balanced 2-Column Grid + Color-Graded Animated Pills + Score Simulator
+- **Left Card — Strong Matches (`Your Strengths`):** Emerald-styled card (`border-emerald-500/30 bg-emerald-950/20`) displaying `matched_skills` and `matched_keywords` (with a clean empty-state message if both arrays are empty).
+- **Right Card — Areas to Improve (`Missing from Resume`):** Rose/amber-styled card (`border-rose-500/30 bg-rose-950/20`) displaying `missing_skills` and `missing_keywords` (with a congratulatory empty-state message if zero gaps remain).
+  - **One-Click "Copy Missing Skills" Pill Button:** Place a compact `Copy All Missing` button in the top-right header of the *Areas to Improve* card (visible whenever `missing_skills` or `missing_keywords` is non-empty) that copies the comma-separated missing skills & keywords to the clipboard and shows a `"Copied!"` confirmation state for 2 seconds.
+  - **Score Simulator / "What-If" Hint:** At the bottom of the *Areas to Improve* card, calculate and display a dynamic frontend motivational nudge when `missing_skills.length > 0` and `summary_counts.total_jd_skills > 0` (e.g., *"Adding just 2 missing skills could raise your JD Coverage from {scores.coverage}% to ~{simulatedCoverage}%."*).
+- **Color-Graded & Animated Skill/Keyword Pills:**
+  - Use a clean `flex flex-wrap gap-2.5` container for all pill lists (never `position: absolute` or fixed widths).
+  - **Color Grading by Category:**
+    - *Matched Core Skills:* Vibrant emerald gradient (`bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-400/40 text-emerald-200`) with a `✓` icon.
+    - *Matched Keywords:* Subtle cyan/teal tint (`bg-cyan-500/15 border border-cyan-400/30 text-cyan-200`) with a `✓` icon so users can visually distinguish hard skills from domain keywords.
+    - *Missing Core Skills (High Priority):* Warm rose gradient (`bg-gradient-to-r from-rose-500/20 to-pink-500/20 border border-rose-400/40 text-rose-200`) with a `+` icon.
+    - *Missing Keywords (Secondary Priority):* Soft amber/orange tint (`bg-amber-500/15 border border-amber-400/35 text-amber-200`) with a `+` icon.
+  - **Staggered Pill Entrance & Hover Micro-Interactions:** Animate each pill on mount with a subtle pop-fade (`opacity: 0; transform: translateY(6px) scale(0.96)` → `opacity: 1; transform: translateY(0) scale(1)`) using a lightweight inline `style={{ animationDelay: `${Math.min(index * 30, 450)}ms` }}`, plus smooth hover lift (`hover:-translate-y-0.5 hover:brightness-110 hover:shadow-sm transition-all duration-200 ease-out`).
+
+#### 5. Three-Button Bottom Action Bar & Router State Transfer
+Render a clean, non-overlapping bottom bar in normal document flow (`mt-8 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4`) with these exact three buttons:
+1. **`← Analyze Another Resume`:** Clears `sessionStorage` (`karman_results`) and context results, then navigates back to `/karman-o-meter`.
+2. **`Share Output`:** Opens a clean share popover/modal (or uses `navigator.share` on supported devices) with one-click options for **WhatsApp** (`https://wa.me...`), **Email** (`mailto:?subject=...&body=...`), and **Copy Full Report**, pre-filled with `job_title`, `scores.cosine` & `scores.coverage`, `summary_counts`, Strong Matches, and Missing Skills.
+3. **`Take me to Resume Builder →`:** Navigates to `/create-resume` passing `{ state: { suggestedSkills: missing_skills } }`. In `CreateResume.jsx`, if `location.state?.suggestedSkills?.length > 0`, display a dismissible top banner listing those suggested skills so the user can easily include them.
+- **Strict CSS Rule:** Never use `position: absolute` or `position: fixed` on headings, badges, or the bottom action bar.
+
+#### 6. Smooth & Professional UI Transitions (Zero External Animation Libraries Required)
+Apply subtle, executive-grade CSS transitions (`cubic-bezier(0.16, 1, 0.3, 1)` / Tailwind `ease-out`) across the results experience without causing layout shifts:
+
+1. Staggered Page & Section Entrance: Animate the results page header, Hero Score Card, 2-column comparison cards, and bottom action bar with a smooth upward fade-in (opacity: 0; transform: translateY(12px) → opacity: 1; transform: translateY(0) over 450ms–550ms with 75ms stagger delays).
+2. SVG Arc & Score Interpolation: Animate the SVG foreground path (transition: stroke-dashoffset 0.7s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.35s ease) and smoothly count up the displayed numeric percentage (0 → activeScore over 500ms) both on initial mount and whenever the user toggles between Cosine Match and JD Coverage.
+3. Segmented Toggle & Share Menu Transitions: Use smooth sliding/background transitions (transition-all duration-200 ease-out) on the Cosine vs. Coverage switch pill, smooth hover states on bottom action buttons, and a smooth opacity/scale fade (duration-150 ease-out) when opening/closing the Share Output menu or dismissing the Resume Builder banner.
+
+EXECUTION & DETAILED CHANGELOG PROTOCOL
+
+1. Briefly outline the files deleted, created, and modified before outputting clean, complete code.
+2. Append an entry to CHANGELOG.md in this frontend project's root directory (create if missing; never overwrite) using this exact format:
+```markdown
+
+[2026-12-09] - Frontend: Migrate to karman_o_meter, Replace Submitted with KarmanResultsPage & Consume Dual Diagnostic Payload
+
+• Files Deleted:
+	• src/components/Karman_o_meter/ROMComps/Submitted.jsx and src/components/Karman_o_meter/ROMComps/Submitted/
+• Files Created:
+	• src/components/Karman_o_meter/KarmanResultsPage.jsx
+	• src/components/Karman_o_meter/ResultsComps/ScoreGauge.jsx
+• Files Modified: <list of modified frontend files>
+• Changes Made:
+	• Migrated all routes, navigation links, and backend API calls from resume_o_meter / resume-o-meter to karman_o_meter / karman-o-meter while preserving <Navbar /> layout.
+	• Updated ROMContext and sessionStorage persistence to consume the expanded backend payload (scores.cosine, scores.coverage, matched_skills, missing_skills, matched_keywords, missing_keywords, summary_counts, and job_title).
+	• Built standalone /karman-o-meter/results page with dual-tone animated SVG ScoreGauge, Cosine vs. Coverage switch, color-graded animated skill/keyword pills, score simulator nudge, Share Output menu, and /create-resume suggested skills handoff.
+```

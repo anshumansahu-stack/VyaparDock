@@ -12,7 +12,7 @@ const Hero = () => {
     <div style={{ backgroundImage: `url(${herobg})`, backgroundSize: 'cover', backgroundPosition: 'center' }} className='flex flex-col items-center rounded-[45px] justify-center h-[32rem] w-[75vw] px-[5%] pt-10 gap-25 mt-4 max-w-[95%]'>
       <p style={{ textShadow: '3px 3px 4px black', WebkitTextStroke: '1px black'}} className='text-white font-[Sedgwick_Ave] font-bold text-[3.5em] text-center w-[100%] animate-bounce h-[2.5em]'>{heroLine}</p>
       <div className='flex justify-between w-full '>
-        <CTA1 name="Analyse my Resume →" className=" text-[23px]" path='/resume_o_meter'></CTA1>
+        <CTA1 name="Analyse my Resume →" className=" text-[23px]" path='/karman-o-meter'></CTA1>
         <CTA1 name="Make a Resume →" className=" text-[23px]" path='/create_resume/personal_details'></CTA1>
       </div>
     </div>

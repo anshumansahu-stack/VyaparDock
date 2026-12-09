@@ -1,10 +1,11 @@
 import './App.css'
+import React, { useState } from 'react'
 import Home from './components/Home/Home';
 import Navbar from './components/Navbar'
 import CreateResume from './components/Create_Resume/CreateResume';
 import UniversalWrapper from './components/UniversalWrapper';
 import NotFound404 from './components/NotFound404';
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate, useLocation } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import PersonalDetails from './components/Create_Resume/FormEntry/FEComponents/OutletComps/PersonalDetails';
 import ProfessionalExperience from './components/Create_Resume/FormEntry/FEComponents/OutletComps/ProfessionalExperience'
@@ -15,8 +16,79 @@ import PositionsOfResponsibility from './components/Create_Resume/FormEntry/FECo
 import AchievementsAndCertifications from './components/Create_Resume/FormEntry/FEComponents/OutletComps/AchievementsAndCertifications';
 import Page from './components/Create_Resume/PagePreview/PageComponent/Page';
 import KarmanOMeter from './components/Karman_o_meter/KarmanOMeter';
+import KarmanResultsPage from './components/Karman_o_meter/KarmanResultsPage';
+import { ROMContext } from './components/Karman_o_meter/ROMContext';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
+
+// Provider shared by the /karman-o-meter and /karman-o-meter/results routes.
+// It exposes the analysis state (processing / analysis) through ROMContext.
+const KarmanRouteProvider = ({ children }) => {
+  const [processing, setProcessing] = useState(false);
+  const [analysis, setAnalysis] = useState(null);
+  const contextValue = {
+    processing,
+    setProcessing,
+    analysis,
+    setAnalysis,
+  };
+  return (
+    <ROMContext.Provider value={contextValue}>
+      {children}
+    </ROMContext.Provider>
+  );
+};
+
+// Child routes shared by /create_resume and the /create-resume handoff route.
+const createResumeChildRoutes = [
+  {
+    path: 'personal_details',
+    element:
+      <PersonalDetails />
+  },
+  {
+    path: 'education',
+    element:
+      <Education />
+  },
+  {
+    path: 'professional_experience',
+    element:
+      <ProfessionalExperience />
+  },
+  {
+    path: 'technical_skills',
+    element:
+      <TechnicalSkills />
+  },
+  {
+    path: 'projects',
+    element:
+      <Projects />
+  },
+  {
+    path: 'positions_of_responsibility',
+    element:
+      <PositionsOfResponsibility />
+  },
+  {
+    path: 'achievements_and_certifications',
+    element:
+      <AchievementsAndCertifications />
+  },
+  {
+    path: 'view_form',
+    element:
+      <Page />
+  }
+]
+
+// Landing on bare /create-resume (e.g. from the Karman-o-meter results page with
+// suggestedSkills in location.state) forwards that state into the builder flow.
+const CreateResumeEntryRedirect = () => {
+  const location = useLocation()
+  return <Navigate to="/create_resume/personal_details" replace state={location.state} />
+}
 
 const router = createBrowserRouter([
   {
@@ -34,56 +106,42 @@ const router = createBrowserRouter([
         <Navbar></Navbar>
         <CreateResume></CreateResume>
       </UniversalWrapper>,
-    children: [
-      {
-        path: 'personal_details',
-        element:
-          <PersonalDetails />
-      },
-      {
-        path: 'education',
-        element:
-          <Education />
-      },
-      {
-        path: 'professional_experience',
-        element:
-          <ProfessionalExperience />
-      },
-      {
-        path: 'technical_skills',
-        element:
-          <TechnicalSkills />
-      },
-      {
-        path: 'projects',
-        element:
-          <Projects />
-      },
-      {
-        path: 'positions_of_responsibility',
-        element:
-          <PositionsOfResponsibility />
-      },
-      {
-        path: 'achievements_and_certifications',
-        element:
-          <AchievementsAndCertifications />
-      },
-      {
-        path: 'view_form',
-        element:
-          <Page />
-      }
-    ]
+    children: createResumeChildRoutes
   },
   {
-    path: '/resume_o_meter',
+    path: '/karman-o-meter',
+    element:
+      <KarmanRouteProvider>
+        <UniversalWrapper>
+          <Navbar />
+          <KarmanOMeter />
+        </UniversalWrapper>
+      </KarmanRouteProvider>
+  },
+  {
+    path: '/karman-o-meter/results',
+    element:
+      <KarmanRouteProvider>
+        <UniversalWrapper>
+          <Navbar />
+          <KarmanResultsPage />
+        </UniversalWrapper>
+      </KarmanRouteProvider>
+  },
+  {
+    path: '/create-resume',
     element:
       <UniversalWrapper>
-        <Navbar />
-        <KarmanOMeter />
-      </UniversalWrapper>
+        <Navbar></Navbar>
+        <CreateResume></CreateResume>
+      </UniversalWrapper>,
+    children: [
+      {
+        index: true,
+        element: <CreateResumeEntryRedirect />
+      },
+      ...createResumeChildRoutes
+    ]
   },
   {
     path: "/*",
@@ -111,7 +169,8 @@ function App() {
         pauseOnHover
         theme="dark"
         toastClassName="!bg-moonwalker !text-white !rounded-2xl !border !border-gray-800 !font-[Braah_One] !text-[2.2vh] shadow-xl"
-      /></>
+      />
+    </>
   )
 }
 

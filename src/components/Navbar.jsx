@@ -6,7 +6,7 @@ import { TypeAnimation } from 'react-type-animation'
 
 const getSuffix = (pathname) => {
   if (pathname.startsWith('/create_resume')) return 'Craft.';
-  if (pathname.startsWith('/resume_o_meter')) return 'Parse.';
+  if (pathname.startsWith('/karman-o-meter')) return 'Parse.';
   return 'Dock.';
 };
 
@@ -40,7 +40,7 @@ const Navbar = () => {
         <div className=' px-2 pt-2 w-4/5 flex flex-row justify-end items-end gap-10 '>
           <Navbutton className=' w-[5vw]' name="Home" path='/'></Navbutton>
           <Navbutton className=' w-[11vw]' name="Hall of Recruits" path='/hall_of_recruits'></Navbutton>
-          <Navbutton className=' w-[12vw]' name="Karman-o-meter" path='/resume_o_meter'></Navbutton>
+          <Navbutton className=' w-[12vw]' name="Karman-o-meter" path='/karman-o-meter'></Navbutton>
         </div>
         <div className=' px-2 w-50 flex flex-row justify-between'>
           <Navbutton className='' name="Login" path='/login'></Navbutton>

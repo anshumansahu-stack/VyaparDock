@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useForm, FormProvider } from "react-hook-form"
 import { useLocation, useBlocker } from 'react-router'
 import FormEntry from './FormEntry/FormEntry'
@@ -269,6 +269,23 @@ const CreateResume = () => {
   const location = useLocation()
   const isLastIndex = location.pathname.endsWith('/view_form')
 
+  // Karman-o-meter handoff: suggested skills arrive via router state.
+  const suggestedSkills = Array.isArray(location.state?.suggestedSkills)
+    ? location.state.suggestedSkills.filter((s) => typeof s === 'string' && s.trim() !== '')
+    : []
+  const [showSuggestedBanner, setShowSuggestedBanner] = useState(suggestedSkills.length > 0)
+  const [bannerClosing, setBannerClosing] = useState(false)
+  const bannerTimer = useRef(null)
+  useEffect(() => () => clearTimeout(bannerTimer.current), [])
+  const dismissSuggestedBanner = () => {
+    setBannerClosing(true)
+    clearTimeout(bannerTimer.current)
+    bannerTimer.current = setTimeout(() => {
+      setShowSuggestedBanner(false)
+      setBannerClosing(false)
+    }, 150)
+  }
+
   const [isPrinting, setIsPrinting] = useState(false)
 
   const downloadResume = async () => {
@@ -453,9 +470,27 @@ const CreateResume = () => {
       downloadResume,
       completeFormValidation
     }}>
-      <div style={{ background: 'linear-gradient(to left, #2c5364, #203a43, #0f2027)' }} className={"w-full box-border flex justify-center items-start my-[5vh] gap-[2.75%] " + (!isLastIndex ? 'h-[80%] ' : 'h-full ')}>
-        <FormEntry></FormEntry>
-        <PagePreview></PagePreview>
+      <div style={{ background: 'linear-gradient(to left, #2c5364, #203a43, #0f2027)' }} className={"w-full box-border flex flex-col items-center my-[5vh] " + (!isLastIndex ? 'h-[80%] ' : 'h-full ')}>
+        {showSuggestedBanner && (
+          <div className={"animate-share-menu w-[92%] mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-amber-100 " + (bannerClosing ? 'opacity-0 scale-95 transition-all duration-150 ease-out' : '')}>
+            <span className="font-[Braah_One] text-sm md:text-base">💡 Skills suggested by Karman-o-meter — add these to your resume:</span>
+            {suggestedSkills.map((skill, i) => (
+              <span key={`${skill}-${i}`} className="rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-xs md:text-sm font-semibold">{skill}</span>
+            ))}
+            <button
+              type="button"
+              onClick={dismissSuggestedBanner}
+              aria-label="Dismiss suggested skills banner"
+              className="ml-auto rounded-full border border-white/20 px-3 py-1 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
+            >
+              ✕ Dismiss
+            </button>
+          </div>
+        )}
+        <div className={"w-full box-border flex justify-center items-start gap-[2.75%] " + (showSuggestedBanner ? 'flex-1 min-h-0' : 'h-full')}>
+          <FormEntry></FormEntry>
+          <PagePreview></PagePreview>
+        </div>
       </div>
     </DataContext.Provider>
   )
