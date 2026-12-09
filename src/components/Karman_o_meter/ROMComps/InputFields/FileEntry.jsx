@@ -4,6 +4,7 @@ const FileEntry = (props) => {
     const [fileName, setFileName] = React.useState('')
     const [fileSize, setFileSize] = React.useState('')
     const [errorMessage, setErrorMessage] = React.useState('')
+    const [dragging, setDragging] = React.useState(false)
 
     // Update file info when resumeFile changes
     React.useEffect(() => {
@@ -18,8 +19,7 @@ const FileEntry = (props) => {
         }
     }, [props.resumeFile])
 
-    const handleFileChange = (event) => {
-        const file = event.target.files[0]
+    const processFile = (file) => {
         if (!file) return
 
         // Check file type
@@ -41,46 +41,94 @@ const FileEntry = (props) => {
         props.setResumeFile(file)
     }
 
+    const handleFileChange = (event) => {
+        processFile(event.target.files[0])
+        // Reset the input so re-selecting the same file still triggers onChange (replace flow)
+        event.target.value = ''
+    }
+
+    const handleDrop = (event) => {
+        event.preventDefault()
+        setDragging(false)
+        processFile(event.dataTransfer.files && event.dataTransfer.files[0])
+    }
+
     return (
-        <div className={`flex flex-col items-center border-solid border font-[Braah_One] w-full rounded-xl p-4 text-white bg-white/20 ${props.className || ""}`}>
+        <div className={`w-full ${props.className || ''}`}>
             {fileName ? (
-                <div className="w-full">
-                    <div className="text-center mb-2">
-                        <span className="font-bold">File:</span> {fileName}
-                    </div>
-                    <div className="text-center mb-3 text-sm opacity-90">
-                        <span className="font-bold">Size:</span> {fileSize}
+                /* Attached file card */
+                <div className='animate-scale-in flex w-full items-center gap-3 rounded-xl border border-slate-700/60 bg-slate-800/60 p-3.5'>
+                    <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-400'>
+                        <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' className='h-5 w-5' aria-hidden='true'>
+                            <path strokeLinecap='round' strokeLinejoin='round' d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' />
+                            <path strokeLinecap='round' strokeLinejoin='round' d='M14 2v6h6' />
+                            <path strokeLinecap='round' strokeLinejoin='round' d='M9 13h6M9 17h4' />
+                        </svg>
+                    </span>
+                    <div className='min-w-0 flex-1'>
+                        <p className='truncate text-sm font-semibold text-slate-100'>{fileName}</p>
+                        <div className='mt-1 flex flex-wrap items-center gap-1.5'>
+                            <span className='rounded-full border border-slate-600/60 bg-slate-900/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
+                                PDF · {fileSize}
+                            </span>
+                            <span className='rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300'>
+                                Ready
+                            </span>
+                        </div>
                     </div>
                     <button
+                        type='button'
                         onClick={() => props.setResumeFile(null)}
-                        className="w-full py-2 px-4 bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors duration-200"
+                        aria-label='Remove file'
+                        title='Remove file'
+                        className='rounded-lg border border-transparent p-2 text-slate-400 transition-all duration-200 hover:border-rose-500/20 hover:bg-rose-500/10 hover:text-rose-400 active:scale-95'
                     >
-                        Remove File
+                        <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' className='h-4 w-4' aria-hidden='true'>
+                            <path strokeLinecap='round' strokeLinejoin='round' d='M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6' />
+                            <path strokeLinecap='round' strokeLinejoin='round' d='M10 11v6M14 11v6' />
+                        </svg>
                     </button>
                 </div>
             ) : (
-                <div className="flex flex-col items-center w-full">
+                /* Glassmorphic dropzone */
+                <label
+                    htmlFor='resume-upload'
+                    onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={handleDrop}
+                    className={`group flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-all duration-300 ${
+                        dragging
+                            ? 'border-teal-400/70 bg-slate-800/70'
+                            : 'border-slate-700 bg-slate-800/40 hover:border-teal-400/70 hover:bg-slate-800/70'
+                    }`}
+                >
                     {errorMessage && (
-                        <div className="text-red-500 text-sm mb-2" role="alert">
+                        <div className='mb-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs text-rose-300' role='alert'>
                             {errorMessage}
                         </div>
                     )}
-                    <label
-                        htmlFor="resume-upload"
-                        className="flex items-center justify-center cursor-pointer px-6 py-4 min-h-15 min-w-60 rounded-md bg-blue-700 text-white text-[20px] hover:bg-blue-500 transition-colors duration-200 w-full"
-                    >
-                        Upload Resume +
-                    </label>
+                    <span className='flex h-11 w-11 items-center justify-center rounded-full bg-teal-500/10 text-teal-400 transition-transform duration-300 group-hover:-translate-y-0.5'>
+                        <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' className='h-5 w-5' aria-hidden='true'>
+                            <path strokeLinecap='round' strokeLinejoin='round' d='M12 16V4m0 0 4 4m-4-4-4 4' />
+                            <path strokeLinecap='round' strokeLinejoin='round' d='M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2' />
+                        </svg>
+                    </span>
+                    <span className='text-sm font-semibold text-slate-200'>
+                        Upload Resume <span className='text-teal-400'>+</span>
+                    </span>
+                    <span id='upload-instructions' className='text-xs text-slate-500'>
+                        Drag &amp; drop your PDF here, or click to browse · up to 5 MB
+                    </span>
                     <input
-                        id="resume-upload"
-                        type="file"
-                        accept=".pdf"
-                        className="hidden"
+                        id='resume-upload'
+                        type='file'
+                        accept='.pdf'
+                        className='hidden'
                         onChange={handleFileChange}
-                        aria-label="Upload resume PDF file"
-                        aria-describedby="upload-instructions"
+                        aria-label='Upload resume PDF file'
+                        aria-describedby='upload-instructions'
                     />
-                </div>
+                </label>
             )}
         </div>
     )

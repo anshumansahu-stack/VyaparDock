@@ -113,7 +113,7 @@ const KarmanResultsPage = () => {
       <div className='mx-auto flex w-full max-w-6xl flex-col items-center gap-8 px-6 py-8'>
         {/* Dedicated results page header (global <Navbar /> stays untouched above) */}
         <header
-          className='animate-fade-slide flex w-full max-w-6xl flex-col items-center gap-3 text-center'
+          className='animate-fade-in-up flex w-full max-w-6xl flex-col items-center gap-3 text-center'
           style={{ animationDelay: '0ms' }}
         >
           <div className='flex flex-wrap items-center justify-center gap-2'>
@@ -141,7 +141,7 @@ const KarmanResultsPage = () => {
 
         {/* Hero score card */}
         <section
-          className='animate-fade-slide w-full max-w-3xl rounded-3xl border border-white/10 bg-white/5 p-6 shadow-xl backdrop-blur-sm'
+          className='animate-fade-in-up w-full max-w-3xl rounded-3xl border border-white/10 bg-white/5 p-6 shadow-xl backdrop-blur-sm'
           style={{ animationDelay: '75ms' }}
         >
           <ScoreGauge scores={scores} />
@@ -151,7 +151,7 @@ const KarmanResultsPage = () => {
         <div className='grid w-full max-w-6xl grid-cols-1 gap-5 lg:grid-cols-2'>
           {/* Left card — Strong matches */}
           <section
-            className='animate-fade-slide flex w-full flex-col gap-4 rounded-3xl border border-emerald-500/30 bg-emerald-950/20 p-6 backdrop-blur-sm'
+            className='animate-fade-in-up flex w-full flex-col gap-4 rounded-3xl border border-emerald-500/30 bg-emerald-950/20 p-6 backdrop-blur-sm'
             style={{ animationDelay: '150ms' }}
           >
             <h3 className='font-[Poppins] text-lg font-bold text-emerald-200'>✓ Your Strengths</h3>
@@ -178,7 +178,7 @@ const KarmanResultsPage = () => {
 
           {/* Right card — Areas to improve */}
           <section
-            className='animate-fade-slide flex w-full flex-col gap-4 rounded-3xl border border-rose-500/30 bg-rose-950/20 p-6 backdrop-blur-sm'
+            className='animate-fade-in-up flex w-full flex-col gap-4 rounded-3xl border border-rose-500/30 bg-rose-950/20 p-6 backdrop-blur-sm'
             style={{ animationDelay: '225ms' }}
           >
             <div className='flex flex-wrap items-center justify-between gap-3'>
@@ -227,7 +227,7 @@ const KarmanResultsPage = () => {
 
         {/* Three-button bottom action bar (normal document flow, never absolute/fixed) */}
         <div
-          className='animate-fade-slide mt-8 flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6'
+          className='animate-fade-in-up mt-8 flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6'
           style={{ animationDelay: '300ms' }}
         >
           <button

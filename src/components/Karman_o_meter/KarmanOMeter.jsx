@@ -1,15 +1,8 @@
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useContext } from 'react'
 import { ROMContext } from './ROMContext'
 import { normalizeDiagnostic, persistResults } from './ROMContext'
-import Column from './ROMComps/Column'
-import WelcomeText from './ROMComps/WelcomeText'
-import TextAreaEntry from './ROMComps/InputFields/TextAreaEntry'
-import FileEntry from './ROMComps/InputFields/FileEntry'
 import NotSubmitted from './ROMComps/NotSubmitted'
-import AboutText from './ROMComps/AboutText'
-import TitleText from './ROMComps/TitleText'
 import config from '../../config'
 
 const KarmanOMeter = () => {
@@ -68,42 +61,17 @@ const KarmanOMeter = () => {
     }
   }
 
+  // Single centered landing column lives in NotSubmitted (the previous
+  // two-column layout with the illustration has been removed).
   return (
-    <div className='h-[89.5%] w-full flex gap-5 p-5'>
-      <Column className='flex flex-col gap-5 overflow-y-scroll no-scrollbar'>
-        <div className='flex flex-col w-full gap-10 items-start justify-center'>
-          <TitleText />
-          <WelcomeText />
-          <AboutText />
-        </div>
-        <div className='flex flex-col gap-5 justify-around w-full min-h-[70%]'>
-          <FileEntry
-            className="min-h-[45%]"
-            resumeFile={resumeFile}
-            setResumeFile={setResumeFile}
-          />
-
-          <TextAreaEntry
-            placeholder="Paste your job description here..."
-            className="w-full min-h-[45%]"
-            id="jobDescription"
-            value={jobDescription}
-            onChange={(event) => setJobDescription(event.target.value)}
-          />
-          <button
-            type="button"
-            onClick={analyseResume}
-            disabled={processing}
-            className="rounded-md bg-blue-700 px-6 py-3 text-white disabled:opacity-50"
-          >
-            {processing ? "Analysing..." : "Analyse Resume"}
-          </button>
-        </div>
-      </Column>
-      <Column className=' flex justify-center'>
-        <NotSubmitted />
-      </Column>
-    </div>
+    <NotSubmitted
+      resumeFile={resumeFile}
+      setResumeFile={setResumeFile}
+      jobDescription={jobDescription}
+      setJobDescription={setJobDescription}
+      processing={processing}
+      onAnalyse={analyseResume}
+    />
   )
 }
 

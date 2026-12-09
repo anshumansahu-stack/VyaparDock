@@ -1,9 +1,17 @@
 import React, { useContext, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { ROMContext } from '../ROMContext'
-import dispImage from '../../../assets/ResumeOMeter/image_1.png'
+import TitleText from './TitleText'
+import WelcomeText from './WelcomeText'
+import AboutText from './AboutText'
+import FileEntry from './InputFields/FileEntry'
+import TextAreaEntry from './InputFields/TextAreaEntry'
 
-const NotSubmitted = () => {
+// Landing / input view for /karman-o-meter ("Vyapar-Ready?").
+// Single balanced, centered column mirroring the visual anchor of
+// KarmanResultsPage: status pill -> headline -> supporting copy ->
+// glassmorphic form card. (The old two-column illustration layout is gone.)
+const NotSubmitted = (props) => {
   const navigate = useNavigate()
   const context = useContext(ROMContext)
   const analysis = context?.analysis
@@ -16,8 +24,75 @@ const NotSubmitted = () => {
     }
   }, [analysis, navigate])
 
+  const processing = props.processing ?? false
+
   return (
-    <img src={dispImage} className='h-full w-auto ' alt='Karman-o-meter'/>
+    <div className='no-scrollbar w-full min-h-0 flex-1 overflow-y-auto'>
+      <div className='mx-auto flex w-full max-w-3xl flex-col items-center gap-5 px-6 py-8 sm:py-12'>
+        {/* Top status pill */}
+        <div className='animate-fade-in-up' style={{ animationDelay: '0ms' }}>
+          <TitleText />
+        </div>
+
+        {/* Headline */}
+        <div className='animate-fade-in-up mt-1' style={{ animationDelay: '75ms' }}>
+          <WelcomeText />
+        </div>
+
+        {/* Supporting copy */}
+        <div className='animate-fade-in-up' style={{ animationDelay: '150ms' }}>
+          <AboutText />
+        </div>
+
+        {/* Elevated glassmorphic form card */}
+        <section className='animate-fade-in-up w-full' style={{ animationDelay: '225ms' }}>
+          <div className='flex w-full flex-col gap-5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-8'>
+            <div className='flex flex-col gap-2'>
+              <span className='text-xs font-semibold uppercase tracking-widest text-slate-400'>
+                1 · Upload your resume
+              </span>
+              <FileEntry resumeFile={props.resumeFile} setResumeFile={props.setResumeFile} />
+            </div>
+
+            <div className='flex flex-col gap-2'>
+              <label
+                htmlFor='jobDescription'
+                className='text-xs font-semibold uppercase tracking-widest text-slate-400'
+              >
+                2 · Paste the job description
+              </label>
+              <TextAreaEntry
+                placeholder='Paste your job description here...'
+                className='h-44'
+                id='jobDescription'
+                value={props.jobDescription}
+                onChange={(event) => props.setJobDescription(event.target.value)}
+              />
+            </div>
+
+            <button
+              type='button'
+              onClick={props.onAnalyse}
+              disabled={processing}
+              className='mt-1 flex w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-semibold uppercase tracking-wider text-white shadow-lg shadow-emerald-950/50 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50'
+            >
+              {processing ? (
+                <>
+                  <span className='h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white' />
+                  Analysing…
+                </>
+              ) : (
+                'Analyse Resume'
+              )}
+            </button>
+
+            <p className='text-center text-xs text-slate-500'>
+              PDF resume up to 5 MB · job description needs at least 20 characters
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
   )
 }
 

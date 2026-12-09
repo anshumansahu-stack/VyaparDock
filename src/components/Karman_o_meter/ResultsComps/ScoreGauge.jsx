@@ -9,7 +9,7 @@ const METRICS = {
   cosine: {
     label: 'Cosine Match',
     caption:
-      'Cosine Match measures the semantic similarity between your resume and the job description.',
+      'Cosine Match compares the weighted skill overlap between your resume and the job description.',
   },
   coverage: {
     label: 'JD Coverage',
@@ -70,7 +70,10 @@ const ScoreGauge = ({ scores }) => {
   const tier = tierFor(activeScore)
 
   return (
-    <div className='flex flex-col items-center gap-4'>
+    <div
+      className='animate-scale-in flex flex-col items-center gap-4'
+      style={{ animationDelay: '100ms' }}
+    >
       {/* Segmented metric switch */}
       <div className='inline-flex rounded-full border border-white/10 bg-white/5 p-1 transition-all duration-200 ease-out'>
         {Object.keys(METRICS).map((key) => (
@@ -138,7 +141,7 @@ const ScoreGauge = ({ scores }) => {
       {/* Metric caption (re-animates on toggle) */}
       <p
         key={metric}
-        className='animate-fade-slide max-w-sm text-center text-xs text-white/55'
+        className='animate-fade-in-up max-w-sm text-center text-xs text-white/55'
         style={{ animationDelay: '0ms' }}
       >
         {METRICS[metric].caption}
