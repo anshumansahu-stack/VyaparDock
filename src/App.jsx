@@ -158,6 +158,7 @@ function App() {
     <>
       <RouterProvider router={router} />
       <ToastContainer
+        className="no-print"
         position="top-right"
         autoClose={3000}
         hideProgressBar={false}

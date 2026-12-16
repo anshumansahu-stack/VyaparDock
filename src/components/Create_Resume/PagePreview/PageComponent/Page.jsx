@@ -10,9 +10,9 @@ import PositionsOfResponsibility from './PositionsOfResponsibility/PositionsOfRe
 import Achievements from './Achievements/Achievements'
 
 const Page = (props) => {
-  const { isPrinting } = useContext(DataContext)
+  const { isPrinting, selectedTemplate } = useContext(DataContext) || {}
   return (
-    <div className={`@container papertoprint w-full min-h-[80%] no-scrollbar overflow-hidden overflow-y-scroll p-5 flex flex-col bg-white origin-top-left ${isPrinting?'pt-0 ':''} ${props.className || ''}`}>
+    <div data-template={selectedTemplate || 'classic'} className={`@container papertoprint w-full min-h-[80%] no-scrollbar overflow-hidden overflow-y-scroll p-5 flex flex-col bg-white origin-top-left ${isPrinting?'pt-0 ':''} ${props.className || ''}`}>
       <Header />
       <Education />
       <Experience />

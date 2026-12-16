@@ -11,9 +11,13 @@ const FormEntry = () => {
   const location=useLocation()
   const isLastIndex=location.pathname.endsWith('/view_form')
   return (
-    <div className={"w-2/3 h-[80vh] flex flex-col justify-center items-center overflow-hidden " + (isLastIndex? 'min-h-full! w-[51vw]':'')}>
+    <div className={"form-shell w-2/3 min-h-[75vh] max-h-[85vh] flex flex-col justify-center items-center overflow-hidden " + (isLastIndex? 'min-h-full! max-h-none! w-[51vw]':'')}>
         <LiveScore></LiveScore>
-        <Outlet/>
+        {/* Internal scroll region: long forms scroll here so the <Stepper />
+            below stays pinned & accessible without clipping the background. */}
+        <div className="form-body w-full min-h-0 flex-1 overflow-y-auto no-scrollbar">
+          <Outlet/>
+        </div>
         <Stepper></Stepper>
     </div>
   )

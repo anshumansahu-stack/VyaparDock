@@ -9,7 +9,6 @@ import ClearButton from './Buttons/ClearButton'
 import ClearCurrentButton from './Buttons/ClearCurrentButton'
 import EditData from './Buttons/EditData'
 import PrintPDF from './Buttons/PrintPDF'
-import html2pdf from 'html2pdf.js'
 
 const Stepper = () => {
   const navigate = useNavigate()

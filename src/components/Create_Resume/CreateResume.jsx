@@ -4,11 +4,14 @@ import { useLocation, useBlocker } from 'react-router'
 import FormEntry from './FormEntry/FormEntry'
 import PagePreview from './PagePreview/PagePreview'
 import { DataContext } from './DataContext'
-import html2pdf from 'html2pdf.js'
 import Swal from 'sweetalert2'
 import { toast } from 'react-toastify';
 import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
+import AIResumeStudio from './FormEntry/AIResumeStudio'
+import TemplateSwitcher from './PagePreview/TemplateSwitcher'
 import { normalizeAiDraft } from './FormEntry/FEComponents/aiDraftUtils'
+
+const RESUME_TEMPLATE_IDS = ['classic', 'modern', 'minimal']
 // Components:
 //One div containing Live resume score and form
 // Another div containing page Preview
@@ -24,6 +27,37 @@ const CreateResume = () => {
   // Karman-o-meter results page.
   const [aiDraftMeta, setAiDraftMeta] = useState({ active: false, warnings: [], iteration: 1, jobDescription: '' })
   const [draftHistory, setDraftHistory] = useState([])
+
+  // Phase 2 — Multi-template resume switcher. Persisted across reloads under
+  // 'vyapardock_resume_template'; consumed by Page/TitleField/Separator/Header/
+  // Skills through DataContext and applied as data-template on .papertoprint.
+  const [selectedTemplate, setSelectedTemplateState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('vyapardock_resume_template')
+      return RESUME_TEMPLATE_IDS.includes(saved) ? saved : 'classic'
+    } catch {
+      return 'classic'
+    }
+  })
+  const setSelectedTemplate = (templateId) => {
+    if (!RESUME_TEMPLATE_IDS.includes(templateId)) return
+    setSelectedTemplateState(templateId)
+    try {
+      localStorage.setItem('vyapardock_resume_template', templateId)
+    } catch {
+      // storage may be unavailable; ignore
+    }
+  }
+
+  // Phase 2 — Dedicated AI Resume Studio workspace. 'ai' renders the 2-pane
+  // AIResumeStudio in place of the 7-step FormEntry; 'manual' keeps the
+  // classic stepper flow. Both share the same react-hook-form instance, so
+  // toggling never loses methods.getValues() state. Auto-defaults to 'ai'
+  // whenever a grounded AI draft handoff is active.
+  const [studioMode, setStudioMode] = useState('manual')
+  useEffect(() => {
+    if (aiDraftMeta.active) setStudioMode('ai')
+  }, [aiDraftMeta.active])
 
   const checkObjectEmpty = (cacheObject) => {
     for (const key in cacheObject) {
@@ -49,6 +83,7 @@ const CreateResume = () => {
     try { sessionStorage.removeItem('vyapardock_ai_resume') } catch { /* ignore */ }
     setAiDraftMeta({ active: false, warnings: [], iteration: 1, jobDescription: '' })
     setDraftHistory([])
+    setStudioMode('manual') // full reset also exits the dedicated AI Studio workspace
 
     // Clear out the live React Hook Form state memory cache. 
     // Passing an empty object {} clears out every array matrix, checkbox, and text field instantly
@@ -304,7 +339,7 @@ const CreateResume = () => {
   }
 
   const location = useLocation()
-  const isLastIndex = location.pathname.endsWith('/view_form')
+  const isViewForm = location.pathname.endsWith('/view_form')
 
   // Karman-o-meter handoff: suggested skills arrive via router state.
   const suggestedSkills = Array.isArray(location.state?.suggestedSkills)
@@ -325,35 +360,39 @@ const CreateResume = () => {
 
   const [isPrinting, setIsPrinting] = useState(false)
 
-  const downloadResume = async () => {
+  const downloadResume = () => {
     const element = document.querySelector('.papertoprint');
     if (!element) return;
 
     element.scrollTop = 0;
 
+    // Temporarily rename the document so the browser defaults to
+    // "FirstName_LastName.pdf" when the user picks "Save as PDF" in the
+    // print dialog. Restored once printing finishes.
+    const originalTitle = document.title;
+    document.title = `${liveData?.firstname || 'VyaparDock'}_${liveData?.lastname || 'Resume'}`;
+
     setIsPrinting(true);
 
-    const config = {
-      margin: [5, 0, 0, 0],
-      filename: 'my_resume.pdf',
-      html2canvas: {
-        scale: 2,
-        useCORS: true,
-        scrollX: 0,
-        scrollY: 0,
-        windowWidth: 794
-      },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: 'css' }
+    let settled = false;
+    let fallbackTimer = null;
+    const finishPrint = () => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('afterprint', finishPrint);
+      clearTimeout(fallbackTimer);
+      document.title = originalTitle; // restore the clean tab title
+      setIsPrinting(false);
     };
 
-    // Give React 100ms to strip the scroll bars and lay out the document flat in the DOM
-    await new Promise(r => setTimeout(r, 100));
+    window.addEventListener('afterprint', finishPrint, { once: true });
+    // Safety fallback for browsers/environments where `afterprint` never fires.
+    fallbackTimer = setTimeout(finishPrint, 60000);
 
-    html2pdf().set(config).from(element).save().then(() => {
-      setIsPrinting(false);
-    });
-    toast.success("Resume saved to local. 🎉")
+    // Native vector print pipeline → 100% selectable, ATS/OCR-parseable text.
+    window.print();
+
+    toast.info('Print dialog opened — choose "Save as PDF" for a text-selectable, ATS-friendly resume.');
   };
 
   const completeFormValidation = async () => {
@@ -505,10 +544,17 @@ const CreateResume = () => {
       isPrinting,
       setIsPrinting,
       downloadResume,
-      completeFormValidation
+      completeFormValidation,
+      selectedTemplate,
+      setSelectedTemplate,
+      studioMode,
+      setStudioMode
     }}>
-      <div style={{ background: 'linear-gradient(to left, #2c5364, #203a43, #0f2027)' }} className={"w-full box-border flex flex-col items-center my-[5vh] " + (!isLastIndex ? 'h-[80%] ' : 'h-full ')}>
-        {aiDraftMeta.active && (
+      <div
+        style={{ background: 'linear-gradient(to left, #2c5364, #203a43, #0f2027)' }}
+        className="create-resume-shell min-h-screen w-full box-border flex flex-col items-center py-6 px-4"
+      >
+        {aiDraftMeta.active && studioMode !== 'ai' && (
           <AICopilotBar
             methods={methods}
             aiDraftMeta={aiDraftMeta}
@@ -518,7 +564,7 @@ const CreateResume = () => {
           />
         )}
         {showSuggestedBanner && (
-          <div className={"animate-share-menu w-[92%] mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-amber-100 " + (bannerClosing ? 'opacity-0 scale-95 transition-all duration-150 ease-out' : '')}>
+          <div className={"animate-share-menu no-print w-[92%] mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-amber-100 " + (bannerClosing ? 'opacity-0 scale-95 transition-all duration-150 ease-out' : '')}>
             <span className="font-[Braah_One] text-sm md:text-base">💡 Skills suggested by Karman-o-meter — add these to your resume:</span>
             {suggestedSkills.map((skill, i) => (
               <span key={`${skill}-${i}`} className="rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-xs md:text-sm font-semibold">{skill}</span>
@@ -533,9 +579,61 @@ const CreateResume = () => {
             </button>
           </div>
         )}
-        <div className={"w-full box-border flex justify-center items-start gap-[2.75%] " + (showSuggestedBanner ? 'flex-1 min-h-0' : 'h-full')}>
-          <FormEntry></FormEntry>
-          <PagePreview></PagePreview>
+        {/* Segmented workspace mode toggle — ✨ AI Studio vs 📝 Step-by-Step
+            Form. Both modes share the same react-hook-form instance, so
+            switching never loses entered data. Hidden on view_form & print. */}
+        {!isViewForm && (
+          <div className="no-print mb-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-slate-900/60 p-1 backdrop-blur-md" role="group" aria-label="Workspace mode selector">
+            <button
+              type="button"
+              onClick={() => setStudioMode('ai')}
+              aria-pressed={studioMode === 'ai'}
+              className={
+                'rounded-full px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all duration-200 ease-out ' +
+                (studioMode === 'ai'
+                  ? 'border border-teal-400/50 bg-teal-500/25 text-teal-100 shadow-md shadow-teal-500/20'
+                  : 'border border-transparent text-white/60 hover:bg-white/10 hover:text-white')
+              }
+            >
+              ✨ AI Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode('manual')}
+              aria-pressed={studioMode === 'manual'}
+              className={
+                'rounded-full px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all duration-200 ease-out ' +
+                (studioMode === 'manual'
+                  ? 'border border-teal-400/50 bg-teal-500/25 text-teal-100 shadow-md shadow-teal-500/20'
+                  : 'border border-transparent text-white/60 hover:bg-white/10 hover:text-white')
+              }
+            >
+              📝 Step-by-Step Form
+            </button>
+          </div>
+        )}
+        {/* /view_form header bar — template switcher above the full resume */}
+        {isViewForm && (
+          <div className="no-print mb-3">
+            <TemplateSwitcher />
+          </div>
+        )}
+        <div className={"w-full box-border flex justify-center items-start gap-[2.75%] " + ((showSuggestedBanner || aiDraftMeta?.active || studioMode === 'ai') ? 'flex-1 min-h-0' : 'h-full')}>
+          {isViewForm ? (
+            <FormEntry></FormEntry>
+          ) : studioMode === 'ai' ? (
+            <AIResumeStudio
+              aiDraftMeta={aiDraftMeta}
+              setAiDraftMeta={setAiDraftMeta}
+              draftHistory={draftHistory}
+              setDraftHistory={setDraftHistory}
+            />
+          ) : (
+            <>
+              <FormEntry></FormEntry>
+              <PagePreview></PagePreview>
+            </>
+          )}
         </div>
       </div>
     </DataContext.Provider>

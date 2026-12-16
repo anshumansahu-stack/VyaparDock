@@ -18,7 +18,7 @@ const Navbar = () => {
   }
   const suffix=getSuffix (location.pathname)
   return (
-    <div className='bg-black/50 w-full min-h-18.25 relative flex flex-row justify-between items-end rounded-b-[15px]'>
+    <div className='no-print bg-black/50 w-full min-h-18.25 relative flex flex-row justify-between items-end rounded-b-[15px]'>
       <p className=" font-['Freeman'] font-bold text-[43px] text-left pl-3 w-[6em] absolute">
         <TypeAnimation
           sequence={[

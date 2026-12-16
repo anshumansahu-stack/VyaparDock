@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 #root {
-  height: 100vh;
+  min-height: 100vh;
 }
 
 @layer utilities {
@@ -33,11 +33,17 @@
     animation: pulse 1.5s ease-in-out infinite;
   }
 
-  /* Smooth transitions for UI elements */
-  * {
-    transition-property: all;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-    transition-duration: 300ms;
+  /* Smooth transitions for UI elements. Scoped to visual properties only
+     (width/height/margin/padding are intentionally excluded) so banner
+     expansion, container height changes, and print layout never animate —
+     this prevents sluggish layout shifts. The rule is also skipped entirely
+     during print (see the @media print block below). */
+  @media screen {
+    * {
+      transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+      transition-duration: 300ms;
+    }
   }
 
   /* Ensure smooth scrolling */
@@ -146,7 +152,105 @@
   }
 }
 
+/* ------------------------------------------------------------------
+   Vector / ATS-selectable PDF export (native window.print pipeline).
+   The exported PDF contains 100% selectable, OCR/ATS-parseable vector
+   text — no html2canvas rasterization.
+------------------------------------------------------------------ */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
 @media print {
+
+  /* Kill all animations/transitions/shadows for a deterministic print layout */
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Hide every piece of UI chrome: Navbar, AICopilotBar, suggestedSkills
+     banner, LiveScore, Stepper, toast notifications, PagePreview column. */
+  .no-print,
+  .Toastify {
+    display: none !important;
+  }
+
+  /* Flatten the page shell to plain white — no gradients, no fixed
+     heights, no scroll clipping. */
+  html,
+  body {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  #root,
+  .app-shell,
+  .create-resume-shell {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* FormEntry shell + internal scrollable body must not clip the resume */
+  .form-shell {
+    width: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .form-body {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    flex: none !important;
+    width: 100% !important;
+  }
+
+  /* AI Resume Studio split panes: the left refinement pane is .no-print;
+     the right preview column & its scroll wrapper flatten to full width so
+     the .papertoprint sheet inside is never clipped. */
+  .studio-split {
+    display: block !important;
+  }
+
+  .studio-pane-right,
+  .studio-preview {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  /* The resume sheet itself: full width, crisp black vector text */
+  .papertoprint {
+    width: 100% !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    color: #000 !important;
+    background: #fff !important;
+  }
 
   /* Prevents individual sections from breaking into two pieces */
   .papertoprint>div {
