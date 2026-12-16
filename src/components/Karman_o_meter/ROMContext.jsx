@@ -44,9 +44,21 @@ const emptyDiagnostic = () => ({
   missing_keywords: [],
   summary_counts: { ...DEFAULT_SUMMARY_COUNTS },
   job_title: 'Target Role',
+  extracted_resume_text: '',
+  job_description: '',
 });
 
-export const normalizeDiagnostic = (raw) => {
+// Returns the first candidate that is a non-blank string, else ''.
+const firstNonBlankString = (...candidates) => {
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim() !== '') return candidate;
+  }
+  return '';
+};
+
+// `extras` lets callers attach values that do not come from the API response
+// itself (e.g. the submitted job_description text from the input form).
+export const normalizeDiagnostic = (raw, extras = {}) => {
   if (!raw || typeof raw !== 'object') return emptyDiagnostic();
 
   const scores = raw.scores && typeof raw.scores === 'object' ? raw.scores : {};
@@ -54,6 +66,7 @@ export const normalizeDiagnostic = (raw) => {
     typeof raw.job_title === 'string' && raw.job_title.trim() ? raw.job_title : 'Target Role';
 
   return {
+    ...raw, // preserve auxiliary fields (e.g. analyzed_at) verbatim
     scores: {
       cosine: clampScore(scores.cosine),
       coverage: clampScore(scores.coverage),
@@ -64,6 +77,11 @@ export const normalizeDiagnostic = (raw) => {
     missing_keywords: normalizeStringList(raw.missing_keywords),
     summary_counts: normalizeSummaryCounts(raw.summary_counts),
     job_title: jobTitle,
+    // Phase 2 handoff payload: the raw resume text (returned by the analyse
+    // endpoint) and the submitted JD text must survive normalization so the
+    // results page can ground the AI resume draft in them.
+    extracted_resume_text: firstNonBlankString(raw.extracted_resume_text, extras.extracted_resume_text),
+    job_description: firstNonBlankString(raw.job_description, extras.job_description),
   };
 };
 
@@ -71,9 +89,12 @@ export const normalizeDiagnostic = (raw) => {
 // sessionStorage persistence (key: karman_results)
 // ---------------------------------------------------------------------------
 
-export const persistResults = (results) => {
+export const persistResults = (results, extras = {}) => {
   try {
-    sessionStorage.setItem('karman_results', JSON.stringify(results));
+    // Normalize defensively so extracted_resume_text / job_description are
+    // always part of the persisted karman_results payload (context state and
+    // sessionStorage stay in sync because both consume this same shape).
+    sessionStorage.setItem('karman_results', JSON.stringify(normalizeDiagnostic(results, extras)));
   } catch (error) {
     // sessionStorage can be unavailable (private mode / SSR); fail silently.
   }

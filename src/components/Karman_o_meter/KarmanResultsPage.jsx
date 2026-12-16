@@ -10,6 +10,7 @@ import ScoreGauge from './ResultsComps/ScoreGauge'
 import SkillPill from './ResultsComps/SkillPill'
 import ShareMenu from './ResultsComps/ShareMenu'
 import { copyTextToClipboard } from './ResultsComps/clipboard'
+import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../config'
 
 // Plain-text report used by the share menu (WhatsApp / Email / Copy).
 const buildReportText = (r) => {
@@ -56,6 +57,11 @@ const KarmanResultsPage = () => {
   const copyTimer = useRef(null)
   useEffect(() => () => clearTimeout(copyTimer.current), [])
 
+  // Phase 2 — Enhancement Mode Selector (dual-path handoff to the builder).
+  const [selectorOpen, setSelectorOpen] = useState(false)
+  const [drafting, setDrafting] = useState(false)
+  const [draftError, setDraftError] = useState(null)
+
   // No valid results anywhere -> clean redirect back to the input page.
   if (!results) {
     return <Navigate to='/karman-o-meter' replace />
@@ -69,6 +75,8 @@ const KarmanResultsPage = () => {
     missing_keywords,
     summary_counts,
     job_title,
+    extracted_resume_text,
+    job_description,
   } = results
 
   const totalJd = summary_counts.total_jd_skills
@@ -98,8 +106,79 @@ const KarmanResultsPage = () => {
     }
   }
 
-  const handleResumeBuilder = () => {
+  // Phase 2 — dual-path handoff into the Resume Builder.
+  const openEnhanceSelector = () => {
+    setDraftError(null)
+    setSelectorOpen(true)
+  }
+
+  const closeEnhanceSelector = () => {
+    if (drafting) return // never dismiss mid-draft
+    setSelectorOpen(false)
+    setDraftError(null)
+  }
+
+  // Option B — manual handoff: clear any stale AI draft and keep the existing
+  // suggestedSkills banner workflow on /create-resume.
+  const handleEnhanceManually = () => {
+    try {
+      sessionStorage.removeItem('vyapardock_ai_resume')
+    } catch {
+      // sessionStorage unavailable; ignore
+    }
+    setSelectorOpen(false)
+    setDraftError(null)
     navigate('/create-resume', { state: { suggestedSkills: missing_skills } })
+  }
+
+  // Option A — grounded AI auto-draft via POST /generate-resume-draft.
+  const handleAutoDraft = async () => {
+    if (drafting) return // disable duplicate clicks
+    setDraftError(null)
+
+    const resumeText = typeof extracted_resume_text === 'string' ? extracted_resume_text : ''
+    if (!resumeText.trim()) {
+      setDraftError(
+        'We could not find the extracted text of your uploaded resume, so the AI bot cannot draft from it yet.'
+      )
+      return
+    }
+
+    setDrafting(true)
+    try {
+      const response = await fetch(GENERATE_RESUME_DRAFT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resume_text: resumeText,
+          job_description: typeof job_description === 'string' ? job_description : '',
+          job_title,
+          matched_skills,
+          missing_skills,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.detail || data?.error || 'Resume draft generation failed')
+      }
+      sessionStorage.setItem(
+        'vyapardock_ai_resume',
+        JSON.stringify({
+          draft: data?.draft ?? null,
+          warnings: Array.isArray(data?.warnings)
+            ? data.warnings.filter((w) => typeof w === 'string')
+            : [],
+          iteration:
+            typeof data?.iteration === 'number' && data.iteration >= 1 ? data.iteration : 1,
+          job_description: typeof job_description === 'string' ? job_description : '',
+        })
+      )
+      navigate('/create-resume')
+    } catch (error) {
+      setDraftError(error?.message || 'Something went wrong while drafting your CV.')
+    } finally {
+      setDrafting(false)
+    }
   }
 
   const reportTitle = `Karman-o-meter Audit Report — ${job_title}`
@@ -251,13 +330,102 @@ const KarmanResultsPage = () => {
 
           <button
             type='button'
-            onClick={handleResumeBuilder}
+            onClick={openEnhanceSelector}
             className={`${actionBtnBase} border-emerald-400/40 bg-emerald-500/20 text-emerald-100 hover:border-emerald-300/60 hover:bg-emerald-500/30`}
           >
-            Take me to Resume Builder →
+            Enhance CV in Resume Builder →
           </button>
         </div>
       </div>
+
+      {/* Phase 2 — Enhancement Mode Selector (dark glassmorphic modal) */}
+      {selectorOpen && (
+        <div
+          className='fixed inset-0 z-50 flex items-center justify-center p-4'
+          role='dialog'
+          aria-modal='true'
+          aria-label='Enhancement mode selector'
+        >
+          <div
+            className='animate-backdrop-fade absolute inset-0 bg-black/70 backdrop-blur-sm'
+            onClick={closeEnhanceSelector}
+          />
+          <div className='animate-scale-in relative w-full max-w-lg rounded-3xl border border-white/10 bg-slate-900/90 p-6 shadow-2xl shadow-black/60 backdrop-blur-md sm:p-7'>
+            <button
+              type='button'
+              onClick={closeEnhanceSelector}
+              disabled={drafting}
+              aria-label='Close enhancement mode selector'
+              className='absolute right-4 top-4 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-bold text-white/60 transition-all duration-200 hover:bg-white/10 hover:text-white disabled:opacity-40'
+            >
+              ✕
+            </button>
+
+            <h2 className='font-[Poppins] text-xl font-bold text-white'>Enhance your CV</h2>
+            <p className='mt-1 text-sm text-white/55'>
+              Choose how the Resume Builder should pick up from your {job_title} audit.
+            </p>
+
+            <div className='mt-5 flex flex-col gap-3'>
+              {/* Option A — Auto-Draft with AI Bot (highlighted teal/indigo) */}
+              <button
+                type='button'
+                onClick={handleAutoDraft}
+                disabled={drafting}
+                className='group relative flex flex-col gap-1.5 rounded-2xl border border-teal-400/40 bg-gradient-to-br from-teal-500/20 via-slate-800/60 to-indigo-500/20 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-teal-300/60 hover:shadow-lg hover:shadow-teal-950/40 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
+              >
+                <span className='flex flex-wrap items-center gap-2'>
+                  <span className='animate-ai-glow inline-flex items-center rounded-full border border-teal-300/50 bg-teal-400/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-teal-200'>
+                    ✨ AI Bot
+                  </span>
+                  <span className='font-[Poppins] text-base font-bold text-white'>
+                    Auto-Draft with AI Bot
+                  </span>
+                </span>
+                <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
+                  AI will parse your uploaded resume and tailor bullets &amp; skills to the
+                  target JD before you edit anything.
+                </span>
+                {drafting && (
+                  <span className='mt-1 inline-flex items-center gap-2 text-xs font-semibold text-teal-200'>
+                    <span className='h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-200/40 border-t-teal-200' />
+                    Drafting tailored CV from your profile...
+                  </span>
+                )}
+              </button>
+
+              {/* Option B — Enhance Manually */}
+              <button
+                type='button'
+                onClick={handleEnhanceManually}
+                disabled={drafting}
+                className='flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-white/5 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/10 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
+              >
+                <span className='font-[Poppins] text-base font-bold text-white'>
+                  Enhance Manually
+                </span>
+                <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
+                  Start the builder yourself and apply the missing skills
+                  {missing_skills.length > 0 ? ` (${missing_skills.length} suggested)` : ''}.
+                </span>
+              </button>
+            </div>
+
+            {draftError && (
+              <div className='animate-share-menu mt-4 rounded-2xl border border-rose-400/40 bg-rose-500/10 px-4 py-3'>
+                <p className='text-xs font-semibold text-rose-200 md:text-sm'>⚠️ {draftError}</p>
+                <button
+                  type='button'
+                  onClick={handleEnhanceManually}
+                  className='mt-2 rounded-full border border-rose-300/50 bg-rose-500/20 px-4 py-1.5 text-xs font-bold text-rose-100 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-rose-500/30'
+                >
+                  Continue Manually Instead
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

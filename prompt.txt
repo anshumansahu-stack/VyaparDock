@@ -1,0 +1,71 @@
+# Role & Context
+You are a Full-Stack Engineer finalizing **VyaparDock** (`VyaparDock` React frontend + `VyaparDock_Backend` FastAPI backend) for production deployment on **Render** (backend) and **Vercel** (frontend).
+
+### Environment & Workflow Constraints
+- **Python Environment:** All backend packages live inside `.\vyapardock_env\Scripts\python.exe`. Always run Python commands and tests using `.\vyapardock_env\Scripts\python.exe` (never global Python).
+- **Changelogs:** Update **both** `VyaparDock/CHANGELOG.md` and `VyaparDock_Backend/CHANGELOG.md` with detailed, properly dated entries (`[2026-12-17]`) matching each file's existing format.
+
+---
+
+# Part 1: Fix NVIDIA NIM API Execution & Prepare `VyaparDock_Backend` for Render Deployment
+
+### 1. Fix `NVIDIA_API_KEY` Loading, `base_url`, and Active Model ID
+- In `VyaparDock_Backend/main.py` and `VyaparDock_Backend/pipeline/step6_resumeGenerator.py`:
+  - Call `from dotenv import load_dotenv; load_dotenv()` at the top of both files **before** reading `os.getenv(...)` so local `.env` files are always loaded even if Windows terminal sessions haven't restarted.
+  - Ensure `base_url` defaults to `"https://nvidia.com"` (`os.getenv("NVIDIA_BASE_URL", "https://nvidia.com")`).
+  - Update the default `NVIDIA_RESUME_MODEL` from the retired `mistralai/mistral-large-4-1t-a52b` to an active NVIDIA NIM model ID: `"nvidia/nemotron-3-super-vl-120b-a12b"` (configurable via `NVIDIA_RESUME_MODEL` env var).
+  - Add a diagnostic `GET /health/ai` endpoint in `main.py` that returns `{"configured": bool(os.getenv("NVIDIA_API_KEY")), "base_url": ..., "model": ...}` (never exposing the raw key) so the frontend or developer can immediately verify key detection.
+- Create `VyaparDock_Backend/.env.example` documenting `NVIDIA_API_KEY=nvapi-...`, `NVIDIA_BASE_URL=https://nvidia.com`, `NVIDIA_RESUME_MODEL=nvidia/nemotron-3-super-vl-120b-a12b`, and `ALLOWED_ORIGINS=http://localhost:5173,https://vercel.app`. Ensure `.env` is listed in `.gitignore`.
+
+### 2. Add Render Deployment Configuration Files (`VyaparDock_Backend`)
+- Audit `VyaparDock_Backend/requirements.txt` so it contains **only** the actual runtime dependencies imported by `main.py` and `pipeline/*` (e.g., `fastapi`, `uvicorn[standard]`, `pydantic`, `python-multipart`, `python-dotenv`, `openai`, `pymupdf`, `pdfplumber`, `scikit-learn`, `nltk`, `wordninja`, `numpy`)—removing heavy unused dev/notebook packages (`jupyter*`, `onnxruntime`, `huggingface_hub`, `ipython*`) so Render builds fast without timeouts.
+- Create `VyaparDock_Backend/render.yaml`:
+  ```yaml
+  services:
+    - type: web
+      name: vyapardock-backend
+      runtime: python
+      plan: free
+      buildCommand: pip install --no-cache-dir -r requirements.txt && python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab'); nltk.download('stopwords'); nltk.download('wordnet'); nltk.download('averaged_perceptron_tagger'); nltk.download('averaged_perceptron_tagger_eng')"
+      startCommand: uvicorn main:app --host 0.0.0.0 --port \$PORT
+      healthCheckPath: /health
+      envVars:
+        - key: PYTHON_VERSION
+          value: 3.11.9
+        - key: NVIDIA_BASE_URL
+          value: https://nvidia.com
+        - key: NVIDIA_RESUME_MODEL
+          value: nvidia/nemotron-3-super-vl-120b-a12b
+        - key: NVIDIA_API_KEY
+          sync: false
+        - key: ALLOWED_ORIGINS
+          sync: false
+  ```
+- Create `VyaparDock_Backend/Procfile` (`web: uvicorn main:app --host 0.0.0.0 --port $PORT`) as a secondary platform fallback.
+- Verify all backend tests pass using `.\vyapardock_env\Scripts\python.exe pipeline/test.py` and `.\vyapardock_env\Scripts\python.exe test_api.py`.
+
+---
+
+# Part 2: Unify Toasts & SweetAlerts Across `Karman-o-meter` (`VyaparDock` Frontend)
+
+### 1. Audit & Reuse Existing Toast / SweetAlert2 Setup
+- Inspect `src/components/Create_Resume/` to see the exact Toast library (e.g., `react-toastify` / `react-hot-toast` / custom toast) and `SweetAlert2` (`Swal`) theme, dark-mode colors, positioning, and auto-dismiss durations already used there.
+- Ensure the global Toast container (if any) is mounted at the root (`src/App.jsx`) so toasts fire uniformly across both `/karman-o-meter/*` and `/create-resume/*`.
+
+### 2. Add Uniform Toasts & SweetAlerts to `Karman-o-meter`
+- **`NotSubmitted.jsx` / `FileEntry.jsx` / `TextAreaEntry.jsx` / `KarmanOMeter.jsx`:**
+  - Show a crisp **Toast** when a resume PDF is attached (`"Resume attached: <filename>"`), removed (`"Resume removed"`), or rejected for invalid file type/size.
+  - Show a warning **Toast** if the user clicks `"Analyse Resume"` with a missing PDF or empty job description.
+  - Show a success **Toast** (`"Resume audit complete!"`) when `/analyse` succeeds, and a descriptive error **Toast** (including a friendly `"Waking up analysis server..."` info toast if the request takes >5 seconds on Render cold start) on failure.
+- **`KarmanResultsPage.jsx` & `ShareMenu.jsx`:**
+  - Trigger a confirmation **Toast** when clicking `"Copy All Missing"` or copying/sharing via `ShareMenu.jsx`.
+  - When `"Auto-Draft with AI Bot"` fails or returns a `503`/`502` from `/generate-resume-draft`, surface the **exact backend error detail** in a dark-themed **SweetAlert2** dialog (`Swal.fire`) offering two clear buttons: **"Retry AI Draft"** or **"Continue Manually"** (instead of silently failing into manual mode without explaining why).
+  - Add a **SweetAlert2** confirmation dialog on `"← Analyze Another Resume"` if unsaved AI draft/results are about to be cleared.
+- **`AICopilotBar.jsx` & `CreateResume.jsx`:**
+  - Ensure AI draft generation (`v1`), iterative refinement (`v2+`), version undo, and `"Approve & Finalize"` trigger uniform **Toasts** and **SweetAlert2** confirmations matching the rest of `Create_Resume`.
+
+---
+
+# Part 3: Documentation & Verification
+1. Update `VyaparDock_Backend/CHANGELOG.md` and `VyaparDock/CHANGELOG.md` in full detail under `[2026-12-17]`.
+2. Provide a clean summary of modified files and verification test results.

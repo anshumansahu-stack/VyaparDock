@@ -49,7 +49,9 @@ const KarmanOMeter = () => {
 
       // Normalize the expanded backend diagnostic payload and hand it to
       // the results page (context + sessionStorage) before navigating there.
-      const normalized = normalizeDiagnostic(data)
+      // The submitted JD text rides along via extras so the results page can
+      // ground the AI resume draft (POST /generate-resume-draft) in it.
+      const normalized = normalizeDiagnostic(data, { job_description: jobDescription })
       setAnalysis(normalized)
       persistResults(normalized)
       navigate('/karman-o-meter/results')

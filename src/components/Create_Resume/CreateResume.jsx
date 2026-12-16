@@ -7,6 +7,8 @@ import { DataContext } from './DataContext'
 import html2pdf from 'html2pdf.js'
 import Swal from 'sweetalert2'
 import { toast } from 'react-toastify';
+import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
+import { normalizeAiDraft } from './FormEntry/FEComponents/aiDraftUtils'
 // Components:
 //One div containing Live resume score and form
 // Another div containing page Preview
@@ -16,6 +18,12 @@ const CreateResume = () => {
 
   const [Data, setData] = useState({}) // These will be passed down as context.
   const [cache, setCache] = useState(() => localStorage.getItem('vyapardock_resume_cache'));
+
+  // Phase 2 — AI Resume Studio state. Populated when a grounded AI draft
+  // handoff (sessionStorage key 'vyapardock_ai_resume') arrives from the
+  // Karman-o-meter results page.
+  const [aiDraftMeta, setAiDraftMeta] = useState({ active: false, warnings: [], iteration: 1, jobDescription: '' })
+  const [draftHistory, setDraftHistory] = useState([])
 
   const checkObjectEmpty = (cacheObject) => {
     for (const key in cacheObject) {
@@ -37,6 +45,10 @@ const CreateResume = () => {
   const handleResetAllData = () => {
     //  Wipe out background browser memory storage
     localStorage.removeItem('vyapardock_resume_cache');
+    // Phase 2: also drop any pending AI draft handoff + studio state.
+    try { sessionStorage.removeItem('vyapardock_ai_resume') } catch { /* ignore */ }
+    setAiDraftMeta({ active: false, warnings: [], iteration: 1, jobDescription: '' })
+    setDraftHistory([])
 
     // Clear out the live React Hook Form state memory cache. 
     // Passing an empty object {} clears out every array matrix, checkbox, and text field instantly
@@ -69,6 +81,31 @@ const CreateResume = () => {
 
   const getCachedData = async () => {
     try {
+      // Phase 2: a grounded AI draft (sessionStorage 'vyapardock_ai_resume')
+      // always takes priority over the manual-cache SweetAlert2 prompt, so the
+      // form hydrates with the drafted CV on the very first render (no
+      // empty-form flash).
+      const aiRaw = sessionStorage.getItem('vyapardock_ai_resume')
+      if (aiRaw) {
+        const aiPayload = JSON.parse(aiRaw)
+        const cleanDraft = normalizeAiDraft(aiPayload?.draft ?? aiPayload)
+        localStorage.setItem('vyapardock_resume_cache', JSON.stringify(cleanDraft))
+        setAiDraftMeta({
+          active: true,
+          warnings: Array.isArray(aiPayload?.warnings)
+            ? aiPayload.warnings.filter((w) => typeof w === 'string')
+            : [],
+          iteration:
+            typeof aiPayload?.iteration === 'number' && aiPayload.iteration >= 1
+              ? Math.floor(aiPayload.iteration)
+              : 1,
+          jobDescription:
+            typeof aiPayload?.job_description === 'string' ? aiPayload.job_description : '',
+        })
+        setDraftHistory([cleanDraft])
+        toast.success('AI-drafted CV loaded into the builder.')
+        return cleanDraft
+      }
       const saved = localStorage.getItem('vyapardock_resume_cache')
       const parsedData = saved ? JSON.parse(saved) : {}
       if (!checkObjectEmpty(parsedData)) { //not empty
@@ -471,6 +508,15 @@ const CreateResume = () => {
       completeFormValidation
     }}>
       <div style={{ background: 'linear-gradient(to left, #2c5364, #203a43, #0f2027)' }} className={"w-full box-border flex flex-col items-center my-[5vh] " + (!isLastIndex ? 'h-[80%] ' : 'h-full ')}>
+        {aiDraftMeta.active && (
+          <AICopilotBar
+            methods={methods}
+            aiDraftMeta={aiDraftMeta}
+            setAiDraftMeta={setAiDraftMeta}
+            draftHistory={draftHistory}
+            setDraftHistory={setDraftHistory}
+          />
+        )}
         {showSuggestedBanner && (
           <div className={"animate-share-menu w-[92%] mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-amber-100 " + (bannerClosing ? 'opacity-0 scale-95 transition-all duration-150 ease-out' : '')}>
             <span className="font-[Braah_One] text-sm md:text-base">💡 Skills suggested by Karman-o-meter — add these to your resume:</span>

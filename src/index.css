@@ -171,3 +171,34 @@
     transform: scale(1.2);
   }
 }
+
+/* Dark glass backdrop for the Enhancement Mode Selector modal */
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-backdrop-fade {
+  animation: backdropFadeIn 200ms ease-out both;
+}
+
+/* Soft pulsing teal/indigo glow for AI studio badges (Auto-Draft option,
+   AI Studio pill) */
+@keyframes aiGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.35);
+  }
+
+  50% {
+    box-shadow: 0 0 16px 2px rgba(99, 102, 241, 0.45);
+  }
+}
+
+.animate-ai-glow {
+  animation: aiGlow 2.4s ease-in-out infinite;
+}
