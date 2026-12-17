@@ -1,9 +1,13 @@
 // Configuration for API endpoints
 // This allows us to easily switch between different environments
 
-const apiBaseUrl = process.env.NODE_ENV === 'production'
-  ? '/api'
-  : 'http://localhost:8000';
+const rawApiBaseUrl =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD
+    ? 'https://vyapardock-backend.onrender.com'
+    : 'http://localhost:8000');
+
+const apiBaseUrl = rawApiBaseUrl.replace(/\/+$/, '');
 
 // Named exports so feature modules can import endpoints directly.
 export const API_BASE_URL = apiBaseUrl;
