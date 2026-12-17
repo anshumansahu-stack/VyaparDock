@@ -62,6 +62,11 @@ const KarmanResultsPage = () => {
   const [drafting, setDrafting] = useState(false)
   const [draftError, setDraftError] = useState(null)
 
+  // Phase 0 — "What-if" skill simulator: which missing skills the user is
+  // hypothetically toggling ON (declared before the early redirect return
+  // below to respect the rules of hooks).
+  const [toggledSkills, setToggledSkills] = useState(() => new Set())
+
   // No valid results anywhere -> clean redirect back to the input page.
   if (!results) {
     return <Navigate to='/karman-o-meter' replace />
@@ -84,12 +89,31 @@ const KarmanResultsPage = () => {
   const hasMatches = matched_skills.length > 0 || matched_keywords.length > 0
   const hasMissing = missing_skills.length > 0 || missing_keywords.length > 0
 
-  // "What-if" simulator: adding up to 2 missing skills lifts JD coverage.
-  const addCount = Math.min(2, missing_skills.length)
-  const simulatedCoverage = Math.min(
-    100,
-    Math.round(scores.coverage) + Math.round((addCount / totalJd) * 100)
-  )
+  // Phase 0 — "What-if" simulator computed with the EXACT backend coverage
+  // ratio (pipeline/step3_scorer.py::_coverage_score weights the matched
+  // share of the required JD skill terms). totalRequired therefore counts
+  // every JD skill term (matched + missing); totalKeywords is defined for
+  // completeness but is NOT part of the backend coverage weighting, so it
+  // stays out of the denominator. Toggling a missing pill moves it into the
+  // matched count: simulatedCoverage = (matchedCount + toggledCount) / totalRequired.
+  const totalSkills = matched_skills.length + missing_skills.length
+  const totalKeywords = matched_keywords.length + missing_keywords.length
+  const totalRequired = totalSkills
+  const toggledCount = toggledSkills.size
+  const matchedCount = matched_skills.length + toggledCount
+  const simulatedCoverage =
+    totalRequired > 0
+      ? Math.min(100, Math.round((matchedCount / totalRequired) * 100))
+      : 0
+
+  const toggleWhatIfSkill = (skill) => {
+    setToggledSkills((prev) => {
+      const next = new Set(prev)
+      if (next.has(skill)) next.delete(skill)
+      else next.add(skill)
+      return next
+    })
+  }
 
   const handleAnalyzeAnother = () => {
     clearStoredResults()
@@ -293,12 +317,40 @@ const KarmanResultsPage = () => {
               </p>
             )}
 
-            {/* Score simulator / what-if nudge */}
-            {missing_skills.length > 0 && totalJd > 0 && (
+            {/* Phase 0 — interactive "What-if" skill simulator (exact backend
+                coverage ratio: (matched + toggled) / total required JD skills) */}
+            {missing_skills.length > 0 && totalRequired > 0 && (
               <div className='mt-auto rounded-2xl border border-white/10 bg-white/5 p-3.5 text-sm text-white/75'>
-                💡 <span className='font-semibold text-amber-200'>What-if:</span> adding just{' '}
-                {addCount} missing skill{addCount > 1 ? 's' : ''} could raise your JD Coverage from{' '}
-                {scores.coverage}% to ~{simulatedCoverage}%.
+                💡 <span className='font-semibold text-amber-200'>What-if simulator:</span> toggle
+                the missing skills you would add — simulated JD Coverage updates instantly.
+                <div className='mt-2.5 flex flex-wrap gap-1.5'>
+                  {missing_skills.map((skill) => {
+                    const active = toggledSkills.has(skill)
+                    return (
+                      <button
+                        key={skill}
+                        type='button'
+                        aria-pressed={active}
+                        onClick={() => toggleWhatIfSkill(skill)}
+                        className={
+                          'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-200 ease-out active:scale-95 ' +
+                          (active
+                            ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                            : 'border-rose-400/40 bg-rose-500/10 text-rose-200 hover:-translate-y-0.5 hover:bg-rose-500/20')
+                        }
+                      >
+                        {active ? '✓ ' : '+ '}{skill}
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className='mt-2.5 text-[13px]'>
+                  Simulated JD Coverage:{' '}
+                  <span className='font-bold text-emerald-200'>{simulatedCoverage}%</span>
+                  {toggledCount > 0
+                    ? ` (up from ${scores.coverage}% — ${toggledCount} of ${missing_skills.length} missing skill${missing_skills.length > 1 ? 's' : ''} toggled on)`
+                    : ' · tap a skill to simulate adding it'}
+                </p>
               </div>
             )}
           </section>
@@ -336,6 +388,15 @@ const KarmanResultsPage = () => {
             Enhance CV in Resume Builder →
           </button>
         </div>
+
+        {/* Phase 0 — privacy assurance (mirrors the /karman-o-meter input page). */}
+        <p
+          className='animate-fade-in-up text-center text-[11px] text-white/40'
+          style={{ animationDelay: '350ms' }}
+        >
+          🔒 Privacy First: Your resume is processed ephemerally in memory and is never stored on
+          our servers.
+        </p>
       </div>
 
       {/* Phase 2 — Enhancement Mode Selector (dark glassmorphic modal) */}

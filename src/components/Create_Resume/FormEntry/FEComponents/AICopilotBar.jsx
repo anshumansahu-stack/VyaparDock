@@ -11,6 +11,11 @@ const QUICK_REFINEMENT_CHIPS = [
   'Make bullets sharper & concise',
 ]
 
+// Phase 0 — bounded refinement stop rule: Garud stops iterating at 5 rounds
+// so a draft can never churn endlessly; the user then approves & finalizes
+// or edits fields directly.
+const MAX_GARUD_ROUNDS = 5
+
 // ---------------------------------------------------------------------------
 // Garud FAB + Popover (🦅 Garud — The VyaparBot)
 // Phase 4 converted the old top AICopilotBar banner — which pushed the whole
@@ -51,6 +56,11 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
   const version = Math.max(1, aiDraftMeta?.iteration || draftHistory.length || 1)
   const canUndo = draftHistory.length > 1
 
+  // Bounded stop rule (Phase 0): refinement calls hard-stop at MAX_GARUD_ROUNDS;
+  // a gentle diminishing-returns nudge appears once round 3 is reached.
+  const roundsReached = version >= MAX_GARUD_ROUNDS
+  const showDiminishingTip = !roundsReached && version >= 3
+
   // Live form snapshot — powers the FAB's pulsing [VERIFY] notification dot.
   const verifyCount = countVerifyTokens(methods.watch())
   const needsAttention = Boolean(aiDraftMeta?.active) || verifyCount > 0
@@ -66,6 +76,7 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
   // Iterative refinement — POST /generate-resume-draft with the current form
   // snapshot as `current_draft` plus the natural-language instruction.
   const handleRefine = async (preset) => {
+    if (roundsReached) return // hard stop — no further refinement calls at the cap
     const refinementInstruction = (typeof preset === 'string' ? preset : instruction).trim()
     if (!refinementInstruction || refining) return
     setRefineError(null)
@@ -260,13 +271,15 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
                 type='text'
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
-                disabled={refining}
-                placeholder="Tell Garud what to refine (e.g., 'Quantify project impact' or 'Emphasize SQL')..."
+                disabled={roundsReached || refining}
+                placeholder={roundsReached
+                  ? 'Refinement rounds complete — approve & finalize or edit fields directly.'
+                  : "Tell Garud what to refine (e.g., 'Quantify project impact' or 'Emphasize SQL')..."}
                 className='flex-1 rounded-xl border border-white/15 bg-slate-950/60 px-3.5 py-2 text-xs text-white outline-none transition-all duration-200 placeholder:text-white/35 focus:border-indigo-400/60 focus:bg-slate-950/80 disabled:opacity-50 md:text-[13px]'
               />
               <button
                 type='submit'
-                disabled={refining || !instruction.trim()}
+                disabled={roundsReached || refining || !instruction.trim()}
                 className='inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-400/50 bg-indigo-500/25 px-5 py-2 text-xs font-bold uppercase tracking-wider text-indigo-100 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-indigo-500/35 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 md:text-[13px]'
               >
                 {refining ? (
@@ -285,13 +298,24 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
                   key={chip}
                   type='button'
                   onClick={() => handleRefine(chip)}
-                  disabled={refining}
+                  disabled={roundsReached || refining}
                   className={chipCls}
                 >
                   {chip}
                 </button>
               ))}
             </div>
+            {/* Phase 0 — bounded stop rule messaging */}
+            {roundsReached && (
+              <p className='rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 md:text-xs'>
+                ✓ Draft converged (5/5 refinement rounds reached). Approve & Finalize or edit fields directly.
+              </p>
+            )}
+            {showDiminishingTip && (
+              <p className='rounded-lg border border-indigo-400/30 bg-indigo-500/10 px-3 py-1.5 text-[11px] font-semibold text-indigo-200 md:text-xs'>
+                💡 Tip: Your CV is well-aligned—review [VERIFY] items and click Approve & Finalize.
+              </p>
+            )}
             {refineError && (
               <p className='rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-200 md:text-xs'>
                 ⚠️ {refineError}

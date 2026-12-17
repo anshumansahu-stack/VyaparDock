@@ -17,20 +17,32 @@ import AchievementsAndCertifications from './components/Create_Resume/FormEntry/
 import Page from './components/Create_Resume/PagePreview/PageComponent/Page';
 import KarmanOMeter from './components/Karman_o_meter/KarmanOMeter';
 import KarmanResultsPage from './components/Karman_o_meter/KarmanResultsPage';
-import { ROMContext } from './components/Karman_o_meter/ROMContext';
+import { ROMContext, normalizePrebuiltResume, readStoredPrebuiltResume } from './components/Karman_o_meter/ROMContext';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
 // Provider shared by the /karman-o-meter and /karman-o-meter/results routes.
-// It exposes the analysis state (processing / analysis) through ROMContext.
+// It exposes the analysis state (processing / analysis) plus the live-draft
+// Re-Audit handoff (prebuiltResume) through ROMContext.
 const KarmanRouteProvider = ({ children }) => {
+  const location = useLocation();
   const [processing, setProcessing] = useState(false);
   const [analysis, setAnalysis] = useState(null);
+  // Live CV draft handed over from the Resume Builder's Re-Audit flow (router
+  // state: prebuiltResumeText / prebuiltLabel / focusJd). Consumed by
+  // FileEntry (active-source card) and KarmanOMeter.analyseResume (resume_text).
+  // Router state first (fresh handoff); sessionStorage fallback so a refresh
+  // of /karman-o-meter after "Enter a New JD" keeps the live draft loaded.
+  const [prebuiltResume, setPrebuiltResume] = useState(
+    () => normalizePrebuiltResume(location.state) ?? readStoredPrebuiltResume()
+  );
   const contextValue = {
     processing,
     setProcessing,
     analysis,
     setAnalysis,
+    prebuiltResume,
+    setPrebuiltResume,
   };
   return (
     <ROMContext.Provider value={contextValue}>

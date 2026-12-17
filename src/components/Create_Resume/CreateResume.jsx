@@ -9,6 +9,14 @@ import { toast } from 'react-toastify';
 import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
 import TemplateSwitcher from './PagePreview/TemplateSwitcher'
 import { normalizeAiDraft } from './FormEntry/FEComponents/aiDraftUtils'
+import { API_BASE_URL } from '../../config'
+import { serializeResumeToText } from './utils/serializeResume'
+import {
+  clearStoredPrebuiltResume,
+  normalizeDiagnostic,
+  persistResults,
+  storePrebuiltResume,
+} from '../Karman_o_meter/ROMContext'
 
 const RESUME_TEMPLATE_IDS = ['classic', 'modern', 'minimal']
 // Components:
@@ -444,11 +452,107 @@ const CreateResume = () => {
     showGarudPrintTip()
   };
 
-  // /view_form top bar — send the freshly exported resume straight back to
-  // the auditor for a Karman score re-check against the JD.
-  const reAuditInKarman = () => {
-    toast.info('Upload your newly saved PDF to verify your updated Karman score!')
-    navigate('/karman-o-meter')
+  // /view_form top bar — closed-loop Re-Audit: serialize the live builder CV
+  // and either score it instantly against the previous JD (AI Studio handoff
+  // meta or the stored karman_results payload) or hand it to the auditor with
+  // a focused, cleared JD box for a fresh comparison.
+  const reAuditInKarman = async () => {
+    // Always serialize the LATEST live form state via methods.getValues()
+    // (never a stale watch() snapshot); [VERIFY] tags are stripped inside.
+    const freshValues = methods.getValues();
+    const serializedResume = serializeResumeToText(freshValues);
+    const prebuiltLabel = `${freshValues.firstname || 'Builder'}_${freshValues.lastname || 'Resume'}_LiveDraft.txt`;
+
+    // Previous JD: AI Studio handoff meta first, then the stored
+    // karman_results payload (job_description / jobDescription both tolerated).
+    let previousJd =
+      typeof aiDraftMeta?.jobDescription === 'string'
+        ? aiDraftMeta.jobDescription.trim()
+        : '';
+    if (!previousJd) {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem('karman_results') || 'null');
+        if (stored && typeof stored === 'object') {
+          const candidate =
+            typeof stored.job_description === 'string'
+              ? stored.job_description
+              : typeof stored.jobDescription === 'string'
+                ? stored.jobDescription
+                : '';
+          previousJd = candidate.trim();
+        }
+      } catch {
+        // sessionStorage unavailable or corrupt — treat as "no previous JD".
+      }
+    }
+    const hasPreviousJd = previousJd !== '';
+
+    const choice = await Swal.fire({
+      title: '<strong>Re-Audit Your Enhanced CV</strong>',
+      text: 'Test your updated resume against the previous Job Description or enter a new one?',
+      icon: 'question',
+      color: 'white',
+      customClass: {
+        popup: 'bg-moonwalker',
+        title: 'font-[Freeman] !text-[43px]',
+        htmlContainer: 'font-[Braah_One]'
+      },
+      showDenyButton: hasPreviousJd,
+      showCancelButton: true,
+      ...(hasPreviousJd
+        ? {
+          confirmButtonText: `<b>Use Previous JD (Instant Score)</b>`,
+          denyButtonText: `<b>Enter a New JD</b>`,
+        }
+        : {
+          confirmButtonText: `<b>Enter a New JD</b>`,
+        }),
+      cancelButtonText: `<b>Cancel</b>`,
+    });
+
+    // Option 2 (or the only option when no previous JD exists): hand the live
+    // draft to /karman-o-meter with a focused, cleared JD textarea.
+    if (choice.isDenied || (!hasPreviousJd && choice.isConfirmed)) {
+      toast.info('Live CV draft loaded — paste your new Job Description to re-audit!');
+      // Persist the handoff in sessionStorage too, so a refresh of
+      // /karman-o-meter keeps the newly built CV loaded until the user
+      // switches to PDF upload or completes an analysis.
+      storePrebuiltResume({ text: serializedResume, label: prebuiltLabel });
+      navigate('/karman-o-meter', {
+        state: {
+          prebuiltResumeText: serializedResume,
+          prebuiltLabel,
+          focusJd: true,
+        },
+      });
+      return;
+    }
+
+    // Option 1: instant score against the previous JD (no PDF round-trip).
+    if (!choice.isConfirmed || !hasPreviousJd) return;
+    toast.info('Auditing your updated CV against the previous JD...');
+    try {
+      const formData = new FormData();
+      formData.append('resume_text', serializedResume);
+      formData.append('job_description', previousJd);
+      formData.append('scoring_method', 'cosine');
+      const response = await fetch(`${API_BASE_URL}/analyse`, {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Re-audit failed');
+      // Same normalization + persistence contract as KarmanOMeter.analyseResume:
+      // the results page hydrates from sessionStorage ('karman_results').
+      const normalized = normalizeDiagnostic(data, { job_description: previousJd });
+      persistResults(normalized);
+      // Analysis completed via the builder — retire any stored live-draft
+      // handoff so /karman-o-meter never resurrects a stale draft.
+      clearStoredPrebuiltResume();
+      navigate('/karman-o-meter/results');
+    } catch (error) {
+      toast.error(error.message || 'Re-audit failed — try entering a new JD instead.');
+    }
   };
 
   const completeFormValidation = async () => {
@@ -638,41 +742,39 @@ const CreateResume = () => {
             </button>
           </div>
         )}
-        {/* /view_form Top Action Bar — two clean rows above the A4 sheet:
-            Edit (left) + Re-Audit / Save PDF (right) on row 1, the
-            TemplateSwitcher centered on its own dedicated row 2. no-print
-            keeps the whole bar out of the PDF export. */}
+        {/* /view_form Top Action Bar — two tight centered rows above the A4
+            sheet: all three actions unified in one centered row 1 (no wide
+            dead gap between Edit and Re-Audit), the TemplateSwitcher centered
+            on row 2 with tight vertical spacing. no-print keeps the whole bar
+            out of the PDF export. */}
         {isViewForm && (
-          <div className="no-print w-full max-w-[794px] mx-auto px-2 sm:px-0 pt-4 pb-2 flex flex-col gap-3">
-            {/* Row 1: navigation + export actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="no-print w-full max-w-[794px] mx-auto px-2 sm:px-0 pt-4 pb-2 flex flex-col gap-2.5">
+            {/* Row 1: unified centered action row (consistent h-10 pill height) */}
+            <div className="flex flex-wrap items-center justify-center gap-3 w-full">
               <button
                 type="button"
                 onClick={() => navigate('/create_resume/personal_details')}
-                className="rounded-full border border-white/20 bg-white/5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
+                className="inline-flex h-10 items-center rounded-full border border-white/20 bg-white/5 px-4 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
               >
                 ← Edit Form Data
               </button>
-              {/* Right cluster: secondary re-audit action + primary PDF export */}
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={reAuditInKarman}
-                  className="rounded-full border border-white/20 bg-white/5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
-                >
-                  🎯 Re-Audit in Karman-o-meter
-                </button>
-                <button
-                  type="button"
-                  onClick={downloadResume}
-                  className="rounded-full border border-teal-400/50 bg-teal-500/25 px-4 py-1.5 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white"
-                >
-                  Save PDF ↓
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={reAuditInKarman}
+                className="inline-flex h-10 items-center rounded-full border border-white/20 bg-white/5 px-4 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
+              >
+                🎯 Re-Audit in Karman-o-meter
+              </button>
+              <button
+                type="button"
+                onClick={downloadResume}
+                className="inline-flex h-10 items-center rounded-full border border-teal-400/50 bg-teal-500/25 px-4 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white"
+              >
+                Save PDF ↓
+              </button>
             </div>
             {/* Row 2: template switcher, centered on its own row */}
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center w-full">
               <TemplateSwitcher />
             </div>
           </div>

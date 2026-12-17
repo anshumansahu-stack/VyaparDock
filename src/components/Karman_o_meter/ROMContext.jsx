@@ -117,3 +117,79 @@ export const clearStoredResults = () => {
     // ignore
   }
 };
+
+// ---------------------------------------------------------------------------
+// Live-draft handoff from the Resume Builder's Re-Audit flow
+// ---------------------------------------------------------------------------
+
+// Normalize the router state passed by CreateResume.jsx's "Enter a New JD"
+// option into a safe { text, label } payload (or null when absent/blank).
+// KarmanRouteProvider (App.jsx) seeds its prebuiltResume state with this;
+// FileEntry renders the active-source card and KarmanOMeter.analyseResume
+// sends the text as `resume_text` to POST /analyse.
+export const normalizePrebuiltResume = (routerState) => {
+  if (!routerState || typeof routerState !== 'object') return null;
+  const text =
+    typeof routerState.prebuiltResumeText === 'string'
+      ? routerState.prebuiltResumeText.trim()
+      : '';
+  if (!text) return null;
+  const label =
+    typeof routerState.prebuiltLabel === 'string' && routerState.prebuiltLabel.trim()
+      ? routerState.prebuiltLabel.trim()
+      : 'Builder_LiveDraft.txt';
+  return { text, label };
+};
+
+// ---------------------------------------------------------------------------
+// Live-draft persistence (sessionStorage key: vyapardock_prebuilt_resume)
+// ---------------------------------------------------------------------------
+// CreateResume.jsx (Re-Audit → "Enter a New JD") writes the serialized live
+// CV here in addition to router state / ROMContext, so a refresh of
+// /karman-o-meter keeps the newly built CV loaded. Cleared when the user
+// explicitly clicks "Switch to PDF Upload" (FileEntry) or completes an
+// analysis (KarmanOMeter.analyseResume / the builder's Instant Score path).
+
+export const PREBUILT_RESUME_STORAGE_KEY = 'vyapardock_prebuilt_resume';
+
+export const storePrebuiltResume = ({ text, label } = {}) => {
+  try {
+    if (typeof text === 'string' && text.trim()) {
+      sessionStorage.setItem(
+        PREBUILT_RESUME_STORAGE_KEY,
+        JSON.stringify({
+          text,
+          label:
+            typeof label === 'string' && label.trim() ? label : 'Builder_LiveDraft.txt',
+        })
+      );
+    }
+  } catch (error) {
+    // sessionStorage unavailable (private mode / SSR); fail silently.
+  }
+};
+
+export const readStoredPrebuiltResume = () => {
+  try {
+    const raw = sessionStorage.getItem(PREBUILT_RESUME_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const text = typeof parsed?.text === 'string' ? parsed.text.trim() : '';
+    if (!text) return null;
+    const label =
+      typeof parsed?.label === 'string' && parsed.label.trim()
+        ? parsed.label.trim()
+        : 'Builder_LiveDraft.txt';
+    return { text, label };
+  } catch (error) {
+    return null;
+  }
+};
+
+export const clearStoredPrebuiltResume = () => {
+  try {
+    sessionStorage.removeItem(PREBUILT_RESUME_STORAGE_KEY);
+  } catch (error) {
+    // ignore
+  }
+};

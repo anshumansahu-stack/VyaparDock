@@ -1,10 +1,15 @@
-import React from 'react'
+import React, { useContext } from 'react'
+import { ROMContext, clearStoredPrebuiltResume } from '../../ROMContext'
 
 const FileEntry = (props) => {
     const [fileName, setFileName] = React.useState('')
     const [fileSize, setFileSize] = React.useState('')
     const [errorMessage, setErrorMessage] = React.useState('')
     const [dragging, setDragging] = React.useState(false)
+
+    // Live-draft Re-Audit handoff from the Resume Builder (App.jsx provider).
+    const context = useContext(ROMContext)
+    const prebuiltResume = context?.prebuiltResume ?? null
 
     // Update file info when resumeFile changes
     React.useEffect(() => {
@@ -87,6 +92,38 @@ const FileEntry = (props) => {
                             <path strokeLinecap='round' strokeLinejoin='round' d='M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6' />
                             <path strokeLinecap='round' strokeLinejoin='round' d='M10 11v6M14 11v6' />
                         </svg>
+                    </button>
+                </div>
+            ) : prebuiltResume ? (
+                /* Live-draft card handed over from the Resume Builder Re-Audit flow */
+                <div className='animate-scale-in flex w-full items-center gap-3 rounded-xl border border-teal-500/30 bg-teal-500/10 p-3.5'>
+                    <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-teal-400/30 bg-teal-500/10 text-lg'>
+                        🦅
+                    </span>
+                    <div className='min-w-0 flex-1'>
+                        <p className='truncate text-sm font-semibold text-slate-100'>
+                            Loaded from Resume Builder: <span className='text-teal-300'>{prebuiltResume.label}</span>
+                        </p>
+                        <div className='mt-1 flex flex-wrap items-center gap-1.5'>
+                            <span className='rounded-full border border-slate-600/60 bg-slate-900/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
+                                Live text draft
+                            </span>
+                            <span className='rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300'>
+                                Ready
+                            </span>
+                        </div>
+                    </div>
+                    <button
+                        type='button'
+                        onClick={() => {
+                          // Explicit opt-out: drop the handoff from context AND
+                          // the sessionStorage backup (survives refreshes).
+                          context?.setPrebuiltResume?.(null)
+                          clearStoredPrebuiltResume()
+                        }}
+                        className='shrink-0 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white active:scale-95'
+                    >
+                        Switch to PDF Upload
                     </button>
                 </div>
             ) : (

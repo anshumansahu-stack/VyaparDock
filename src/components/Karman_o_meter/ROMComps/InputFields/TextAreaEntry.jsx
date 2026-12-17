@@ -3,6 +3,15 @@ import React from 'react'
 const TextAreaEntry = (props) => {
   const value = props.value || ''
   const wordCount = value.trim() ? value.trim().split(/\s+/).length : 0
+  const textareaRef = React.useRef(null)
+
+  // Re-Audit handoff: auto-focus the JD box when the Resume Builder sends
+  // focusJd, so the user can paste the new Job Description immediately.
+  React.useEffect(() => {
+    if (props.autoFocus) {
+      textareaRef.current?.focus()
+    }
+  }, [props.autoFocus])
 
   const handleClear = () => {
     if (props.onChange) {
@@ -13,6 +22,7 @@ const TextAreaEntry = (props) => {
   return (
     <div className={`relative w-full ${props.className || ''}`}>
       <textarea
+        ref={textareaRef}
         className='no-scrollbar h-full min-h-[9rem] w-full resize-none rounded-xl border border-slate-800 bg-slate-950/60 p-4 pr-10 text-sm leading-relaxed text-slate-200 outline-none transition-all duration-200 placeholder:text-slate-500 focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20'
         placeholder={props.placeholder}
         id={props.id}

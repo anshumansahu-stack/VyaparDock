@@ -1,5 +1,5 @@
 import React, { useContext, useEffect } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useLocation } from 'react-router'
 import { ROMContext } from '../ROMContext'
 import TitleText from './TitleText'
 import WelcomeText from './WelcomeText'
@@ -13,16 +13,25 @@ import TextAreaEntry from './InputFields/TextAreaEntry'
 // glassmorphic form card. (The old two-column illustration layout is gone.)
 const NotSubmitted = (props) => {
   const navigate = useNavigate()
+  const location = useLocation()
   const context = useContext(ROMContext)
   const analysis = context?.analysis
+  const prebuiltResume = context?.prebuiltResume ?? null
+
+  // Re-Audit entries (the builder's "Enter a New JD" option) must land on the
+  // input form even when older results exist in context/sessionStorage.
+  const isReAuditEntry =
+    !!location.state?.prebuiltResumeText ||
+    !!location.state?.focusJd ||
+    !!prebuiltResume // refresh-restored handoff seeded from sessionStorage
 
   // If results are already available (context/sessionStorage) on the input
   // page, hand over to the dedicated results page.
   useEffect(() => {
-    if (analysis) {
+    if (analysis && !isReAuditEntry) {
       navigate('/karman-o-meter/results')
     }
-  }, [analysis, navigate])
+  }, [analysis, isReAuditEntry, navigate])
 
   const processing = props.processing ?? false
 
@@ -67,6 +76,7 @@ const NotSubmitted = (props) => {
                 id='jobDescription'
                 value={props.jobDescription}
                 onChange={(event) => props.setJobDescription(event.target.value)}
+                autoFocus={!!location.state?.focusJd}
               />
             </div>
 
@@ -87,10 +97,21 @@ const NotSubmitted = (props) => {
             </button>
 
             <p className='text-center text-xs text-slate-500'>
-              PDF resume up to 5 MB · job description needs at least 20 characters
+              {prebuiltResume && !props.resumeFile
+                ? 'Live CV draft from the Resume Builder loaded · job description needs at least 20 characters'
+                : 'PDF resume up to 5 MB · job description needs at least 20 characters'}
             </p>
           </div>
         </section>
+
+        {/* Phase 0 — privacy assurance: ephemeral in-memory processing. */}
+        <p
+          className='animate-fade-in-up text-center text-[11px] text-slate-500'
+          style={{ animationDelay: '300ms' }}
+        >
+          🔒 Privacy First: Your resume is processed ephemerally in memory and is never stored on
+          our servers.
+        </p>
       </div>
     </div>
   )

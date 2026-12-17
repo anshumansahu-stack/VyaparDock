@@ -1,7 +1,7 @@
 import React, { useContext, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ROMContext } from './ROMContext'
-import { normalizeDiagnostic, persistResults } from './ROMContext'
+import { normalizeDiagnostic, persistResults, clearStoredPrebuiltResume } from './ROMContext'
 import NotSubmitted from './ROMComps/NotSubmitted'
 import config from '../../config'
 
@@ -13,13 +13,16 @@ const KarmanOMeter = () => {
   const processing = context?.processing ?? false
   const setProcessing = context?.setProcessing ?? (() => { })
   const setAnalysis = context?.setAnalysis ?? (() => { })
+  // Live CV draft handed over from the Resume Builder's Re-Audit flow
+  // ({ text, label } | null) — analysed as `resume_text` when no PDF is set.
+  const prebuiltResume = context?.prebuiltResume ?? null
 
   const [resumeFile, setResumeFile] = useState(null)
   const [jobDescription, setJobDescription] = useState("")
 
   const analyseResume = async () => {
-    if (!resumeFile) {
-      alert("Please upload a PDF resume.")
+    if (!resumeFile && !prebuiltResume?.text) {
+      alert("Please upload a PDF resume or load a live draft from the Resume Builder.")
       return
     }
 
@@ -29,7 +32,13 @@ const KarmanOMeter = () => {
     }
 
     const formData = new FormData()
-    formData.append("resume_file", resumeFile)
+    if (resumeFile) {
+      formData.append("resume_file", resumeFile)
+    } else {
+      // Re-Audit handoff: the builder's serialized live CV rides as
+      // resume_text (the backend prefers the PDF when both are present).
+      formData.append("resume_text", prebuiltResume.text)
+    }
     formData.append("job_description", jobDescription)
     formData.append("scoring_method", "cosine")
 
@@ -54,6 +63,9 @@ const KarmanOMeter = () => {
       const normalized = normalizeDiagnostic(data, { job_description: jobDescription })
       setAnalysis(normalized)
       persistResults(normalized)
+      // Analysis complete — retire any builder live-draft handoff (the draft
+      // stays loaded only until "Switch to PDF Upload" or a finished analysis).
+      clearStoredPrebuiltResume()
       navigate('/karman-o-meter/results')
     } catch (error) {
       console.error(error)
