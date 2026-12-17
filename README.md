@@ -1,16 +1,226 @@
-# React + Vite
+# 🦅 VyaparDock — AI-Powered Resume Diagnostic & Tailoring Platform
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+**Audit → Grounded AI Tailoring → Vector ATS Export → Instant Re-Audit.**
+VyaparDock is a closed-loop career platform: upload a resume PDF against a target job description, get a deterministic dual-score NLP diagnostic (**Karman-o-meter**), let the grounded AI copilot (**Garud — The VyaparBot**) tailor your bullets to that exact JD, export a true vector-text A4 PDF through 3 ATS-compliant templates, then re-audit the freshly built CV against the *old or a new* JD in one click — zero re-upload.
 
-Currently, two official plugins are available:
+| | |
+|---|---|
+| 🚀 **Live Demo** | [https://vyapar-dock.vercel.app](https://vyapar-dock.vercel.app) |
+| 🩺 **Backend Health / API Docs** | [https://vyapardock-backend.onrender.com](https://vyapardock-backend.onrender.com) — `GET /health` · interactive docs at `/docs` |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat&logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat&logo=tailwindcss&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-latest-009688?style=flat&logo=fastapi&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat&logo=python&logoColor=white)
+![NVIDIA NIM](https://img.shields.io/badge/NVIDIA_NIM-Qwen_35B-76B900?style=flat&logo=nvidia&logoColor=white)
+![Vercel](https://img.shields.io/badge/Deployed_on-Vercel-000000?style=flat&logo=vercel&logoColor=white)
+![Render](https://img.shields.io/badge/Deployed_on-Render-46E3B7?style=flat&logo=render&logoColor=white)
 
-## React Compiler
+> 🔒 **Privacy first:** resumes are processed ephemerally in memory and are never stored on the servers.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## ✨ Core Features (The Closed-Loop Workflow)
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### 🎯 Karman-o-meter — NLP Resume-to-JD Audit
+
+Deterministic, reproducible diagnostics — no LLM involved in scoring.
+
+- **Dual scoring, two lenses:** a **Cosine Similarity** score (TF-IDF weighted skill-overlap between resume and JD, via `scikit-learn`) and a **JD Coverage** score (the matched share of required JD skill terms from a curated `skill_terms.json` taxonomy). The results page renders both on an animated dual-tone SVG gauge with a live toggle.
+- **Multi-stage PDF extraction fallback** (`pipeline/step1_pdfExtractor.py`): layout-aware **PyMuPDF** → plain PyMuPDF reading-order text → layout-aware **pdfplumber** character boxes → plain pdfplumber `extract_text()`. The first output surviving NFKC normalization with ≥30 alphanumeric characters wins — resilient against browser-generated Skia/Chrome CID-font PDFs. Structural failures (encrypted/corrupted/zero-page) abort early; image-only scans are reported honestly (no silent OCR).
+- **Clause-boundary protection & n-gram subsumption pruning** (`step3_scorer.py` / `step4_keywordGap.py`): multi-word skill phrases are matched without splitting across clause boundaries, and shorter n-grams fully subsumed by a longer approved skill phrase are pruned so scores aren't double-counted.
+- **POS-filtered keyword gap extraction:** non-skill JD terms are ranked with TF-IDF after NLTK part-of-speech filtering and boilerplate stripping, producing clean `matched_skills` / `missing_skills` / `matched_keywords` / `missing_keywords` payload lists.
+- **What-If simulator:** every missing skill is a toggle pill that recomputes the coverage score with the *exact* backend formula — no arbitrary bumps.
+
+### 🦅 Garud — The VyaparBot (Grounded AI Copilot)
+
+`pipeline/step6_resumeGenerator.py` · `POST /generate-resume-draft` · NVIDIA NIM.
+
+- **Strict-JSON structuring via NVIDIA NIM:** the raw `extracted_resume_text` returned by `/analyse` plus the target JD are sent to **`qwen/qwen4-35b-a3b`** (with automatic fallback to **`google/gemma-3-12b-it`** on upstream errors) through the OpenAI-compatible chat completions API at `temperature=0.2`.
+- **Schema sanitizer:** a deterministic Python post-processor guarantees the model output matches the frontend form schema *exactly* — all 19 top-level keys, exact casing, zero `null`s, normalized dates, `\n– ` bullet separators, capped skill stacks, non-empty `skillList` arrays.
+- **Grounded tailoring:** every personal fact (employers, degrees, GPA, dates) must come from the uploaded resume — the model is forbidden from inventing experience. Experience bullets are rewritten with strong action verbs and measurable impact aligned to the JD.
+- **Bounded iterative refinement:** "Tell Garud what to refine" (plus 3 quick chips) applies surgical refinement instructions; a hard stop at **5 rounds** (`MAX_GARUD_ROUNDS`) prevents endless churn, with a Draft `v{N}` version stack and one-click Undo.
+- **Anti-hallucination `[VERIFY]` tags:** unverified skill suggestions land in a `Suggested Skills [VERIFY]` category and any inferred claim is tagged `[VERIFY]`. A live amber counter on the builder and the Garud FAB tracks them; **Approve & Finalize** recursively strips all markers only after explicit user review.
+
+### 📄 Multi-Template ATS Builder & Vector PDF Export
+
+- **Viewport-locked `react-hook-form` studio:** a balanced 50/50 builder — dark-glass form column (left, single scroll region with pinned LiveScore + Stepper) beside a live A4 preview (right). One shared form instance drives everything via `reset()` (AI draft swaps, Undo snapshots, cache hydration) and `watch()` (live preview, live `[VERIFY]` counting), with `localStorage` persistence and refresh-safe progress.
+- **3 ATS-compliant templates** (`TemplateSwitcher.jsx`, applied through a `data-template` attribute + template-scoped CSS):
+
+  | Template | Typography | Ordering |
+  |---|---|---|
+  | **Classic Serif** | Centered EB Garamond · bold black rules | Education-first |
+  | **Modern Teal** | Inter sans · teal accent bar | Experience-first |
+  | **Executive Minimal** | Editorial serif name + Inter body · airy 1px rules | Experience & skills-forward |
+
+- **True selectable-text vector PDF:** export uses a native `window.print()` pipeline (no html2pdf/rasterization) with a zero-margin `@page` and a full-bleed `.papertoprint` A4 sheet — exported PDFs contain 100% selectable, OCR/ATS-parseable vector type at full scale.
+- **1-click Zero-Upload Re-Audit:** from `/create_resume/view_form`, the live form state is serialized to text (`utils/serializeResume.js`) and POSTed directly as `resume_text` to `/analyse` — either against the **Old JD** (instant re-score) or a **New JD** (pre-loaded draft, refresh-safe via sessionStorage).
+
+---
+
+## 🏗️ System Architecture
+
+```text
++--------------------------------------------------------------------------------+
+|              FRONTEND  -  Vercel  -  React 19 + Vite 8 + Tailwind CSS v4       |
+|                                                                                |
+|   Karman-o-meter UI        Create_Resume Builder          Garud FAB            |
+|   (PDF / text JD audit,    (viewport-locked 50/50         (floating grounded   |
+|    dual-score results)      react-hook-form studio)        AI copilot popover) |
++--------------------+                                 +-------------------------+
+                     |  POST /karman_o_meter           |  POST /generate-resume-draft
+                     |  (multipart: resume_file OR     |  (JSON: resume_text + JD +
+                     |   resume_text, + job_description)|   draft + instruction)
+                     v                                 v
++--------------------------------------------------------------------------------+
+|                REST API  -  Render  -  FastAPI + Uvicorn  -  Python 3.12       |
+|                                                                                |
+|   GET /health        POST /analyse ( == /karman_o_meter )                      |
+|                      POST /generate-resume-draft        CORS-locked origins    |
++----------------------------------+---------------------------------------------+
+                                   v
++--------------------------------------------------------------------------------+
+|                       NLP & LLM PIPELINE  -  Python 3.12                       |
+|                                                                                |
+|  step1_pdfExtractor -> step2_textCleaner -> step3_scorer -> step4_keywordGap   |
+|  (PyMuPDF/pdfplumber  (NFKC + token      (TF-IDF cosine   (POS-filtered gap    |
+|   4-stage fallback)    normalization)     + JD coverage)   analysis)           |
+|                                                                                |
+|  step6_resumeGenerator  ->  schema sanitizer (19-key form contract, [VERIFY])  |
++----------------------------------+---------------------------------------------+
+                                   v
++--------------------------------------------------------------------------------+
+|              EXTERNAL INFERENCE  -  NVIDIA NIM API (OpenAI-compatible)         |
+|                                                                                |
+|    qwen/qwen4-35b-a3b  ---automatic fallback--->  google/gemma-3-12b-it        |
++--------------------------------------------------------------------------------+
+```
+
+---
+
+## 📁 Repository Structure
+
+```text
+AI_Resume_Analyser/
+├── VyaparDock/                          # Frontend — React 19 + Vite + Tailwind v4
+│   ├── index.html                       # Google Fonts (EB Garamond, Inter, ...) + app shell
+│   ├── vite.config.js                   # @vitejs/plugin-react + @tailwindcss/vite
+│   ├── package.json                     # react 19, react-hook-form, react-router, react-toastify, sweetalert2
+│   ├── CHANGELOG.md                     # Full dated engineering log
+│   ├── ROADMAP.md                       # v1.0 -> v2.0 product roadmap
+│   └── src/
+│       ├── main.jsx / App.jsx           # Router + global ToastContainer
+│       ├── config.js                    # API_BASE_URL, karmanMeterEndpoint, generateResumeDraftEndpoint
+│       ├── index.css                    # Tailwind v4 + @media print A4 vector pipeline
+│       ├── assets/                      # Hero/background images, icons
+│       └── components/
+│           ├── Home/                    # Landing page (Hero, Main/Secondary content)
+│           ├── Karman_o_meter/          # NLP audit UI
+│           │   ├── KarmanOMeter.jsx     #   /analyse submit (resume_file | resume_text)
+│           │   ├── KarmanResultsPage.jsx#   Dual-score gauge, What-If simulator, Garud handoff
+│           │   ├── ROMContext.jsx       #   Diagnostic state + sessionStorage persistence
+│           │   ├── ROMComps/            #   Input fields (FileEntry, TextAreaEntry, ...)
+│           │   └── ResultsComps/        #   ScoreGauge, SkillPill, ShareMenu
+│           └── Create_Resume/           # Resume builder + Garud copilot
+│               ├── CreateResume.jsx     #   50/50 viewport-locked workspace, print routing
+│               ├── FormEntry/
+│               │   ├── FEComponents/    #   AICopilotBar (Garud FAB), GarudFieldButton,
+│               │   │                    #   Stepper, OutletComps (per-section forms)
+│               │   └── aiDraftUtils.js  #   normalizeAiDraft, stripVerifyMarkers, countVerifyTokens
+│               ├── FormElements/        #   EntryFields, Containers, FormAuxiliaries
+│               ├── PagePreview/         #   Live A4 sheet
+│               │   ├── PageComponent/   #   Header, Education, Experience, ... (cqw-scaled)
+│               │   └── TemplateSwitcher.jsx  # Classic Serif / Modern Teal / Executive Minimal
+│               └── utils/serializeResume.js  # Zero-upload re-audit text serializer
+└── VyaparDock_Backend/                  # REST API — FastAPI + Python 3.12
+    ├── main.py                          # /health, /analyse (+aliases), /generate-resume-draft
+    ├── requirements.txt                 # fastapi, uvicorn, pymupdf, pdfplumber, scikit-learn,
+    │                                    # nltk, wordninja, openai, python-dotenv, ...
+    ├── render.yaml                      # Render deploy config (NLTK data in buildCommand)
+    ├── .env.example                     # NVIDIA_API_KEY / BASE_URL / model templates
+    ├── test_api.py                      # Endpoint integration tests
+    └── pipeline/
+        ├── step1_pdfExtractor.py        # Multi-stage PyMuPDF/pdfplumber fallback chain
+        ├── step2_textCleaner.py         # NFKC + token normalization
+        ├── step3_scorer.py              # TF-IDF cosine + JD coverage scoring
+        ├── step4_keywordGap.py          # Skill isolation + POS-filtered keyword gaps
+        ├── step5_schemas.py             # Pydantic request/response contracts
+        ├── step6_resumeGenerator.py     # NVIDIA NIM drafting + schema sanitizer
+        ├── skillWords/                  # Approved skill taxonomy (skill_terms.json)
+        └── test.py                      # Pipeline unit tests (Steps 1-8)
+```
+
+---
+
+## 🧑‍💻 Local Development & Environment Setup
+
+### 1. Backend (FastAPI — `VyaparDock_Backend/`)
+
+```powershell
+cd VyaparDock_Backend
+
+# Create & activate the virtualenv (repo convention: vyapardock_env)
+python -m venv vyapardock_env
+.\vyapardock_env\Scripts\Activate.ps1
+
+# Install runtime dependencies
+pip install -r requirements.txt
+
+# NLTK data required by the POS-filtered keyword gap analysis
+python -m nltk.downloader punkt punkt_tab stopwords wordnet `
+  averaged_perceptron_tagger averaged_perceptron_tagger_eng
+
+# Configure NVIDIA NIM credentials (AI drafting only — auditing works without a key)
+Copy-Item .env.example .env   # then set NVIDIA_API_KEY in .env
+
+# Run the API (http://localhost:8000, interactive docs at /docs)
+uvicorn main:app --reload
+```
+
+> **Note:** `POST /generate-resume-draft` returns `503` without `NVIDIA_API_KEY`; the Karman-o-meter audit pipeline runs fully offline.
+
+**Run the backend test suites:**
+
+```powershell
+.\vyapardock_env\Scripts\python.exe pipeline/test.py   # Pipeline unit tests (Steps 1-8)
+.\vyapardock_env\Scripts\python.exe test_api.py        # API endpoint tests
+```
+
+### 2. Frontend (React + Vite — `VyaparDock/`)
+
+```powershell
+cd VyaparDock
+npm install
+npm run dev        # Vite dev server with --host (http://localhost:5173)
+```
+
+`src/config.js` automatically targets `http://localhost:8000` in dev and `https://vyapardock-backend.onrender.com` in production; override any time with a `VITE_API_URL` env variable.
+
+**Verify the production build:**
+
+```powershell
+npm run build      # vite build (also the CI gate)
+npm run lint       # ESLint
+```
+
+---
+
+## 📈 Product Validation & Roadmap (v2.0)
+
+VyaparDock v1.0 was scoped from a **26-response user survey at NIT Warangal**, whose pain points — opaque ATS rejections, keyword stuffing without grounding, and tedious retyping for every new JD — directly shaped the closed-loop priorities shipped in v1.0.
+
+- 📜 Shipped engineering history: [CHANGELOG.md](./CHANGELOG.md)
+- 🗺️ Next phases (CI/CD & benchmarking, RAG grounding, v2.0): [ROADMAP.md](./ROADMAP.md)
+
+**Upcoming v2.0 modules:**
+
+| Module | What it does |
+|---|---|
+| 🗄️ **Living Career Vault** | Persistent master profile; quick-log rough notes and Garud converts them into quantified ATS-ready STAR bullets, auto-selecting the highest-matching subset per JD |
+| 🔍 **Sandhaan** (Adzuna live job search) | Live job cards queried from your extracted skill profile & location, with instant Karman Match % badges and 1-click "Tailor CV with Garud" handoff |
+| 🛡️ **Scam / Legit Job Detection** | Rule-based + LLM classifier flagging upfront-fee traps, spoofed domains and vague unpaid-bond offers in postings, calls/SMS and offer letters |
+
+---
+
+<sub>Built end-to-end · React 19 · FastAPI · NVIDIA NIM · deployed on Vercel + Render</sub>
