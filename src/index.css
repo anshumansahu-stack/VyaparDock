@@ -159,7 +159,7 @@
 ------------------------------------------------------------------ */
 @page {
   size: A4 portrait;
-  margin: 10mm;
+  margin: 0mm;
 }
 
 @media print {
@@ -174,9 +174,12 @@
   }
 
   /* Hide every piece of UI chrome: Navbar, AICopilotBar, suggestedSkills
-     banner, LiveScore, Stepper, toast notifications, PagePreview column. */
+     banner, LiveScore, Stepper, toast notifications, PagePreview column —
+     plus any SweetAlert2 backdrop/modal (a stray .swal2-container would
+     otherwise watermark the printed PDF). */
   .no-print,
-  .Toastify {
+  .Toastify,
+  .swal2-container {
     display: none !important;
   }
 
@@ -274,21 +277,23 @@
     display: block !important;
   }
 
-  /* The resume sheet itself — fills the @page content box (210mm − 2×10mm
-     margins = 190mm wide; 297mm − 2×10mm = 277mm tall) at width:100%, so
-     Chromium defaults to 100% scale automatically with zero shrink-to-fit
-     triggers. The 2mm padding is hairline bleed protection; every cqw
-     container-query unit inside still resolves at full container scale.
-     All text stays real, selectable vector type for ATS/OCR parsing. */
+  /* The resume sheet itself — fills the full A4 page (210mm × 297mm; @page
+     margin is 0 so Chrome/Edge/Safari render zero corner headers/footers —
+     no date/time, URL or page numbers) at width:100%, with the physical page
+     margin moved onto the sheet: border-box padding 10mm 12mm gives every
+     page clean white margins at 100% scale with zero shrink-to-fit triggers.
+     Every cqw container-query unit inside still resolves at full container
+     scale. All text stays real, selectable vector type for ATS/OCR parsing. */
   .papertoprint {
     container-type: inline-size !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
-    min-height: 277mm !important;
+    min-height: 297mm !important;
     height: auto !important;
     margin: 0 !important;
-    padding: 2mm !important;
+    padding: 10mm 12mm !important;
+    box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;

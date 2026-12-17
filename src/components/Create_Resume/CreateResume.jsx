@@ -407,7 +407,7 @@ const CreateResume = () => {
   // every other dialog in the builder) that arms the user on Save-as-PDF +
   // 100% scale; confirming fires the native vector print pipeline.
   const showGarudPrintTip = async () => {
-    const { isConfirmed } = await Swal.fire({
+    const result = await Swal.fire({
       title: "<strong>🦅 Print Tip from Garud</strong>",
       html: `In the print dialog, choose <b>'Save as PDF'</b> and ensure <b>Scale is set to 100% (Default)</b> for crisp A4 margins.`,
       icon: "info",
@@ -421,7 +421,11 @@ const CreateResume = () => {
       confirmButtonText: `<b>Print / Save PDF →</b>`,
       cancelButtonText: `<b>Cancel</b>`,
     });
-    if (isConfirmed) {
+    if (result.isConfirmed) {
+      // Wait 150ms so the modal DOM fully unmounts before window.print() —
+      // belt-and-braces with the .swal2-container @media print hiding rule,
+      // guaranteeing no SweetAlert2 watermark leaks into the printed PDF.
+      await new Promise((r) => setTimeout(r, 150));
       triggerPrint();
     }
   };
@@ -634,35 +638,42 @@ const CreateResume = () => {
             </button>
           </div>
         )}
-        {/* /view_form Top Action Bar — back to the editor (left), template
-            switcher (center), primary PDF export (right). no-print keeps it
-            out of the 194mm vector export. */}
+        {/* /view_form Top Action Bar — two clean rows above the A4 sheet:
+            Edit (left) + Re-Audit / Save PDF (right) on row 1, the
+            TemplateSwitcher centered on its own dedicated row 2. no-print
+            keeps the whole bar out of the PDF export. */}
         {isViewForm && (
-          <div className="no-print w-full max-w-[820px] mx-auto px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => navigate('/create_resume/personal_details')}
-              className="rounded-full border border-white/20 bg-white/5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
-            >
-              ← Edit Form Data
-            </button>
-            <TemplateSwitcher />
-            {/* Right cluster: secondary re-audit action + primary PDF export */}
-            <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="no-print w-full max-w-[794px] mx-auto px-2 sm:px-0 pt-4 pb-2 flex flex-col gap-3">
+            {/* Row 1: navigation + export actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={reAuditInKarman}
+                onClick={() => navigate('/create_resume/personal_details')}
                 className="rounded-full border border-white/20 bg-white/5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
               >
-                🎯 Re-Audit in Karman-o-meter
+                ← Edit Form Data
               </button>
-              <button
-                type="button"
-                onClick={downloadResume}
-                className="rounded-full border border-teal-400/50 bg-teal-500/25 px-4 py-1.5 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white"
-              >
-                Save PDF ↓
-              </button>
+              {/* Right cluster: secondary re-audit action + primary PDF export */}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={reAuditInKarman}
+                  className="rounded-full border border-white/20 bg-white/5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
+                >
+                  🎯 Re-Audit in Karman-o-meter
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadResume}
+                  className="rounded-full border border-teal-400/50 bg-teal-500/25 px-4 py-1.5 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white"
+                >
+                  Save PDF ↓
+                </button>
+              </div>
+            </div>
+            {/* Row 2: template switcher, centered on its own row */}
+            <div className="flex items-center justify-center">
+              <TemplateSwitcher />
             </div>
           </div>
         )}
