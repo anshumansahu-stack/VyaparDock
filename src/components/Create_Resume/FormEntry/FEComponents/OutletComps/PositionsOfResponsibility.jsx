@@ -15,6 +15,7 @@ import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
 import TextEntryContainer from '../../../FormElements/Containers/TextEntryContainer'
+import GarudFieldButton from '../GarudFieldButton'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -123,7 +124,7 @@ const PositionsOfResponsibility = () => {
                                         }}
                                     ></TextEntry>
                                 </FormSubDiv>
-                                <FormSubDiv className='items-end! min-h-18!'>
+                                <FormSubDiv>
                                     <FormLabel label="Start Date:"></FormLabel>
                                     <DateEntry
                                         item={`responsibilities.${index}.startDate`}
@@ -189,7 +190,15 @@ const PositionsOfResponsibility = () => {
                         </TextEntryContainer>
 
                         <DescriptionContainer>
-                            <FormLabel label="Description:" ></FormLabel>
+                            <div className='flex w-full flex-wrap items-center gap-3'>
+                                <FormLabel label="Description:" ></FormLabel>
+                                <GarudFieldButton
+                                    sectionKey='responsibilities'
+                                    fieldKey='posdescription'
+                                    sectionLabel='Positions of Responsibility'
+                                    index={index}
+                                />
+                            </div>
                             <TextAreaEntry
                                 item={`responsibilities.${index}.posdescription`}
                                 placeholder='Describe your position...'
@@ -205,7 +214,7 @@ const PositionsOfResponsibility = () => {
                             ></TextAreaEntry>
                         </DescriptionContainer>
 
-                        {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='p-0! h-[6vh]' />}
+                        {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />}
                     </ObjectContainer>
                 ); 
             })} 

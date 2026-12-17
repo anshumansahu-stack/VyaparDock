@@ -128,7 +128,7 @@ const Education = () => {
                     }}
                   ></TextEntry>
                 </FormSubDiv>
-                <FormSubDiv className='items-end! min-h-18!'>
+                <FormSubDiv>
                   <FormLabel label="Start Date:"></FormLabel>
                   <DateEntry
                     key={`${field.id}-startDate`}
@@ -192,7 +192,7 @@ const Education = () => {
                   ></TextEntry>
                 </FormSubDiv>
 
-                <FormSubDiv className='flex-col'>
+                <FormSubDiv>
                   <IsCurrentCheckerButton item={`education.${index}.isCurrent`} register={methods.register} />
 
                   <FormSubDiv>
@@ -248,7 +248,7 @@ const Education = () => {
               </FormDiv>
             </TextEntryContainer>
 
-            {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='p-0! h-[6vh]' />}
+            {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />}
           </ObjectContainer>
         ); // Clean return closure
       })} {/* Clean loop closure (No loose parenthesis or dangling braces) */}

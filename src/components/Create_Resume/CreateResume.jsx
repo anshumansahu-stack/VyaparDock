@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useForm, FormProvider } from "react-hook-form"
-import { useLocation, useBlocker } from 'react-router'
+import { useLocation, useBlocker, useNavigate } from 'react-router'
 import FormEntry from './FormEntry/FormEntry'
 import PagePreview from './PagePreview/PagePreview'
 import { DataContext } from './DataContext'
 import Swal from 'sweetalert2'
 import { toast } from 'react-toastify';
 import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
-import AIResumeStudio from './FormEntry/AIResumeStudio'
 import TemplateSwitcher from './PagePreview/TemplateSwitcher'
 import { normalizeAiDraft } from './FormEntry/FEComponents/aiDraftUtils'
 
@@ -49,16 +48,11 @@ const CreateResume = () => {
     }
   }
 
-  // Phase 2 — Dedicated AI Resume Studio workspace. 'ai' renders the 2-pane
-  // AIResumeStudio in place of the 7-step FormEntry; 'manual' keeps the
-  // classic stepper flow. Both share the same react-hook-form instance, so
-  // toggling never loses methods.getValues() state. Auto-defaults to 'ai'
-  // whenever a grounded AI draft handoff is active.
-  const [studioMode, setStudioMode] = useState('manual')
-  useEffect(() => {
-    if (aiDraftMeta.active) setStudioMode('ai')
-  }, [aiDraftMeta.active])
-
+  // Phase 4 — Garud (🦅 The VyaparBot) is a floating bottom-right FAB +
+  // popover (AICopilotBar), so no top-bar visibility state lives here
+  // anymore: the widget manages its own open/minimize state and auto-opens
+  // exactly once on arrival from "Enhance using Garud" via the re-key mount
+  // at the bottom of the JSX below (no effects required).
   const checkObjectEmpty = (cacheObject) => {
     for (const key in cacheObject) {
       if (Array.isArray(cacheObject[key]) && cacheObject[key].length != 0) {
@@ -83,7 +77,6 @@ const CreateResume = () => {
     try { sessionStorage.removeItem('vyapardock_ai_resume') } catch { /* ignore */ }
     setAiDraftMeta({ active: false, warnings: [], iteration: 1, jobDescription: '' })
     setDraftHistory([])
-    setStudioMode('manual') // full reset also exits the dedicated AI Studio workspace
 
     // Clear out the live React Hook Form state memory cache. 
     // Passing an empty object {} clears out every array matrix, checkbox, and text field instantly
@@ -138,7 +131,7 @@ const CreateResume = () => {
             typeof aiPayload?.job_description === 'string' ? aiPayload.job_description : '',
         })
         setDraftHistory([cleanDraft])
-        toast.success('AI-drafted CV loaded into the builder.')
+        toast.success('Garud has drafted your CV into the builder. 🦅')
         return cleanDraft
       }
       const saved = localStorage.getItem('vyapardock_resume_cache')
@@ -340,6 +333,7 @@ const CreateResume = () => {
 
   const location = useLocation()
   const isViewForm = location.pathname.endsWith('/view_form')
+  const navigate = useNavigate()
 
   // Karman-o-meter handoff: suggested skills arrive via router state.
   const suggestedSkills = Array.isArray(location.state?.suggestedSkills)
@@ -360,7 +354,7 @@ const CreateResume = () => {
 
   const [isPrinting, setIsPrinting] = useState(false)
 
-  const downloadResume = () => {
+  const triggerPrint = () => {
     const element = document.querySelector('.papertoprint');
     if (!element) return;
 
@@ -393,6 +387,19 @@ const CreateResume = () => {
     window.print();
 
     toast.info('Print dialog opened — choose "Save as PDF" for a text-selectable, ATS-friendly resume.');
+  };
+
+  const downloadResume = () => {
+    // Guarantee exactly ONE full-scale .papertoprint sheet prints: on builder
+    // routes the live PagePreview copy is .no-print, so jump to the clean
+    // view_form sheet first and trigger the print dialog once it mounts.
+    if (!isViewForm) {
+      toast.info('Opening the printable resume sheet…')
+      navigate('/create_resume/view_form')
+      setTimeout(triggerPrint, 500)
+      return
+    }
+    triggerPrint()
   };
 
   const completeFormValidation = async () => {
@@ -547,22 +554,16 @@ const CreateResume = () => {
       completeFormValidation,
       selectedTemplate,
       setSelectedTemplate,
-      studioMode,
-      setStudioMode
+      draftHistory,
+      setDraftHistory
     }}>
-      <div
-        style={{ background: 'linear-gradient(to left, #2c5364, #203a43, #0f2027)' }}
-        className="create-resume-shell min-h-screen w-full box-border flex flex-col items-center py-6 px-4"
-      >
-        {aiDraftMeta.active && studioMode !== 'ai' && (
-          <AICopilotBar
-            methods={methods}
-            aiDraftMeta={aiDraftMeta}
-            setAiDraftMeta={setAiDraftMeta}
-            draftHistory={draftHistory}
-            setDraftHistory={setDraftHistory}
-          />
-        )}
+      {/* Phase 4 — leak-free dark slate-teal backdrop. On desktop the shell
+          is viewport-locked: 100vh minus the ~4.56rem <Navbar /> (5rem budget)
+          with overflow hidden, so the page never extends downward and no
+          gradient leaks below the fold — only the inner form body and the
+          inner preview paper scroll. create-resume-shell keeps the A4 print
+          reset in src/index.css intact. */}
+      <div className="create-resume-shell w-full box-border min-h-screen lg:min-h-0 lg:h-[calc(100vh-5rem)] lg:overflow-hidden flex flex-col items-center bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]">
         {showSuggestedBanner && (
           <div className={"animate-share-menu no-print w-[92%] mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-amber-100 " + (bannerClosing ? 'opacity-0 scale-95 transition-all duration-150 ease-out' : '')}>
             <span className="font-[Braah_One] text-sm md:text-base">💡 Skills suggested by Karman-o-meter — add these to your resume:</span>
@@ -579,55 +580,21 @@ const CreateResume = () => {
             </button>
           </div>
         )}
-        {/* Segmented workspace mode toggle — ✨ AI Studio vs 📝 Step-by-Step
-            Form. Both modes share the same react-hook-form instance, so
-            switching never loses entered data. Hidden on view_form & print. */}
-        {!isViewForm && (
-          <div className="no-print mb-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-slate-900/60 p-1 backdrop-blur-md" role="group" aria-label="Workspace mode selector">
-            <button
-              type="button"
-              onClick={() => setStudioMode('ai')}
-              aria-pressed={studioMode === 'ai'}
-              className={
-                'rounded-full px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all duration-200 ease-out ' +
-                (studioMode === 'ai'
-                  ? 'border border-teal-400/50 bg-teal-500/25 text-teal-100 shadow-md shadow-teal-500/20'
-                  : 'border border-transparent text-white/60 hover:bg-white/10 hover:text-white')
-              }
-            >
-              ✨ AI Studio
-            </button>
-            <button
-              type="button"
-              onClick={() => setStudioMode('manual')}
-              aria-pressed={studioMode === 'manual'}
-              className={
-                'rounded-full px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all duration-200 ease-out ' +
-                (studioMode === 'manual'
-                  ? 'border border-teal-400/50 bg-teal-500/25 text-teal-100 shadow-md shadow-teal-500/20'
-                  : 'border border-transparent text-white/60 hover:bg-white/10 hover:text-white')
-              }
-            >
-              📝 Step-by-Step Form
-            </button>
-          </div>
-        )}
         {/* /view_form header bar — template switcher above the full resume */}
         {isViewForm && (
           <div className="no-print mb-3">
             <TemplateSwitcher />
           </div>
         )}
-        <div className={"w-full box-border flex justify-center items-start gap-[2.75%] " + ((showSuggestedBanner || aiDraftMeta?.active || studioMode === 'ai') ? 'flex-1 min-h-0' : 'h-full')}>
+        {/* Balanced 50/50 viewport-locked workspace: the 7-step FormEntry
+            (left half) alongside the live TemplateSwitcher + full-scale
+            PagePreview (right half). flex-1 min-h-0 locks the row inside
+            the shell height; only the inner form body & preview paper
+            scroll. The resume-content-row class lets @media print flatten
+            this flex row so the A4 sheet is never width-compressed. */}
+        <div className="resume-content-row flex-1 min-h-0 w-full max-w-[1600px] mx-auto px-4 sm:px-6 pb-4 pt-2 flex flex-col lg:flex-row gap-5">
           {isViewForm ? (
             <FormEntry></FormEntry>
-          ) : studioMode === 'ai' ? (
-            <AIResumeStudio
-              aiDraftMeta={aiDraftMeta}
-              setAiDraftMeta={setAiDraftMeta}
-              draftHistory={draftHistory}
-              setDraftHistory={setDraftHistory}
-            />
           ) : (
             <>
               <FormEntry></FormEntry>
@@ -635,6 +602,18 @@ const CreateResume = () => {
             </>
           )}
         </div>
+        {/* Floating Garud FAB + popover (fixed, out of flow — never pushes
+            the layout down). Re-keyed on aiDraftMeta.active so it auto-opens
+            exactly once on arrival from "Enhance using Garud" and resets to
+            a closed orb after approve/reset. */}
+        <AICopilotBar
+          key={aiDraftMeta.active ? 'garud-active' : 'garud-idle'}
+          methods={methods}
+          aiDraftMeta={aiDraftMeta}
+          setAiDraftMeta={setAiDraftMeta}
+          draftHistory={draftHistory}
+          setDraftHistory={setDraftHistory}
+        />
       </div>
     </DataContext.Provider>
   )

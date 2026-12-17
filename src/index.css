@@ -159,7 +159,7 @@
 ------------------------------------------------------------------ */
 @page {
   size: A4 portrait;
-  margin: 10mm;
+  margin: 8mm;
 }
 
 @media print {
@@ -189,6 +189,11 @@
     padding: 0 !important;
     height: auto !important;
     overflow: visible !important;
+    display: block !important;
+    width: 100% !important;
+    transform: none !important;
+    zoom: 1 !important;
+    scale: 1 !important;
   }
 
   #root,
@@ -201,55 +206,79 @@
     min-height: 0 !important;
     max-height: none !important;
     overflow: visible !important;
+    display: block !important;
+    width: 100% !important;
+    transform: none !important;
+    zoom: 1 !important;
+    scale: 1 !important;
   }
 
-  /* FormEntry shell + internal scrollable body must not clip the resume */
+  /* FormEntry shell + internal scrollable body must not clip the resume —
+     also strip the dark glassmorphic chrome and any transform/zoom scaling. */
   .form-shell {
+    display: block !important;
     width: 100% !important;
     min-height: 0 !important;
     max-height: none !important;
     height: auto !important;
     overflow: visible !important;
+    transform: none !important;
+    zoom: 1 !important;
+    scale: 1 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    backdrop-filter: none !important;
   }
 
   .form-body {
+    display: block !important;
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
     flex: none !important;
     width: 100% !important;
+    transform: none !important;
+    zoom: 1 !important;
+    scale: 1 !important;
   }
 
-  /* AI Resume Studio split panes: the left refinement pane is .no-print;
-     the right preview column & its scroll wrapper flatten to full width so
-     the .papertoprint sheet inside is never clipped. */
-  .studio-split {
+  /* CreateResume content row (FormEntry + PagePreview flex row): flatten to
+     a plain block so no flex width compression reaches the resume sheet. */
+  .resume-content-row {
     display: block !important;
-  }
-
-  .studio-pane-right,
-  .studio-preview {
     width: 100% !important;
-    max-width: none !important;
-    max-height: none !important;
+    gap: 0 !important;
     height: auto !important;
     min-height: 0 !important;
     overflow: visible !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
+    transform: none !important;
+    zoom: 1 !important;
+    scale: 1 !important;
   }
 
-  /* The resume sheet itself: full width, crisp black vector text */
+  /* The resume sheet itself — locked to exact A4 printable dimensions
+     (210mm - 2*8mm page margins = 194mm wide; 297mm - 2*8mm = 281mm tall)
+     so every cqw container-query unit inside resolves against full paper
+     scale instead of a collapsed/narrow on-screen container. All text stays
+     real, selectable vector type for ATS/OCR parsing. */
   .papertoprint {
-    width: 100% !important;
-    max-width: none !important;
+    container-type: inline-size !important;
+    width: 194mm !important;
+    min-width: 194mm !important;
+    max-width: 194mm !important;
+    min-height: 281mm !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    padding: 6mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
     box-shadow: none !important;
     overflow: visible !important;
-    height: auto !important;
-    min-height: 0 !important;
-    padding: 0 !important;
-    color: #000 !important;
-    background: #fff !important;
+    zoom: 1 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   /* Prevents individual sections from breaking into two pieces */

@@ -139,7 +139,7 @@ const KarmanResultsPage = () => {
     const resumeText = typeof extracted_resume_text === 'string' ? extracted_resume_text : ''
     if (!resumeText.trim()) {
       setDraftError(
-        'We could not find the extracted text of your uploaded resume, so the AI bot cannot draft from it yet.'
+        'We could not find the extracted text of your uploaded resume, so Garud cannot draft from it yet.'
       )
       return
     }
@@ -367,7 +367,7 @@ const KarmanResultsPage = () => {
             </p>
 
             <div className='mt-5 flex flex-col gap-3'>
-              {/* Option A — Auto-Draft with AI Bot (highlighted teal/indigo) */}
+              {/* Option A — Enhance using Garud, 🦅 The VyaparBot (highlighted teal/indigo) */}
               <button
                 type='button'
                 onClick={handleAutoDraft}
@@ -376,25 +376,25 @@ const KarmanResultsPage = () => {
               >
                 <span className='flex flex-wrap items-center gap-2'>
                   <span className='animate-ai-glow inline-flex items-center rounded-full border border-teal-300/50 bg-teal-400/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-teal-200'>
-                    ✨ AI Bot
+                    🦅 The VyaparBot
                   </span>
                   <span className='font-[Poppins] text-base font-bold text-white'>
-                    Auto-Draft with AI Bot
+                    Enhance using Garud
                   </span>
                 </span>
                 <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
-                  AI will parse your uploaded resume and tailor bullets &amp; skills to the
-                  target JD before you edit anything.
+                  Auto-parses your uploaded resume &amp; tailors bullets + missing skills to
+                  this JD.
                 </span>
                 {drafting && (
                   <span className='mt-1 inline-flex items-center gap-2 text-xs font-semibold text-teal-200'>
                     <span className='h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-200/40 border-t-teal-200' />
-                    Drafting tailored CV from your profile...
+                    Garud is drafting your tailored CV...
                   </span>
                 )}
               </button>
 
-              {/* Option B — Enhance Manually */}
+              {/* Option B — Edit Manually in Builder */}
               <button
                 type='button'
                 onClick={handleEnhanceManually}
@@ -402,7 +402,7 @@ const KarmanResultsPage = () => {
                 className='flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-white/5 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/10 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
               >
                 <span className='font-[Poppins] text-base font-bold text-white'>
-                  Enhance Manually
+                  Edit Manually in Builder
                 </span>
                 <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
                   Start the builder yourself and apply the missing skills

@@ -10,7 +10,7 @@ import { DataContext } from '../DataContext'
 // the data-template attribute on .papertoprint (Page.jsx).
 // All three templates keep real selectable vector text for ATS/print export.
 // ---------------------------------------------------------------------------
-export const RESUME_TEMPLATES = [
+const RESUME_TEMPLATES = [
   { id: 'classic', label: 'Classic', hint: 'EB Garamond serif · traditional rules' },
   { id: 'modern', label: 'Modern', hint: 'Geometric sans · slate & teal accents' },
   { id: 'minimal', label: 'Minimal', hint: 'Editorial serif · airy 1px rules' },

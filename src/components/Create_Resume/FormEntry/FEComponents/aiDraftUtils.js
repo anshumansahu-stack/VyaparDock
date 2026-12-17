@@ -145,3 +145,14 @@ export const stripVerifyMarkers = (value) => {
   }
   return value
 }
+
+// Recursively counts every [VERIFY] / (VERIFY) marker inside a form value
+// node. Used by the Garud FAB pulsing notification dot (AICopilotBar) and
+// the compact amber counter pill pinned in FormEntry.
+export const countVerifyTokens = (node) => {
+  if (node == null) return 0
+  if (typeof node === 'string') return (node.match(/\[\s*VERIFY\s*\]|\(\s*VERIFY\s*\)/gi) || []).length
+  if (Array.isArray(node)) return node.reduce((acc, n) => acc + countVerifyTokens(n), 0)
+  if (typeof node === 'object') return Object.values(node).reduce((acc, n) => acc + countVerifyTokens(n), 0)
+  return 0
+}

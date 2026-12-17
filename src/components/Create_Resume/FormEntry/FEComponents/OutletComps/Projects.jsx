@@ -16,6 +16,7 @@ import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurr
 import TagInput from '../../../FormElements/EntryFields/TagInput'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
 import TextEntryContainer from '../../../FormElements/Containers/TextEntryContainer'
+import GarudFieldButton from '../GarudFieldButton'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -103,13 +104,12 @@ const Projects = () => {
                 return ( // Main form logic
                     <ObjectContainer key={field.id}>
                         <TextEntryContainer>
-                            <FormSubDiv className='flex-col! items-center justify-center'>
-                                <FormLabel label="Project Title:" className="justify-center!"></FormLabel>
+                            <FormSubDiv>
+                                <FormLabel label="Project Title:"></FormLabel>
                                 <TextEntry
                                     item={`projects.${index}.projecttitle`}
                                     placeholder='Enter Project Title'
                                     register={methods.register}
-                                    childclassName='min-w-70! min-h-30!'
                                     formState={methods.formState}
                                     control={methods.control}
                                     validation={{
@@ -123,7 +123,7 @@ const Projects = () => {
                                 ></TextEntry>
                             </FormSubDiv>
                             <FormDiv>
-                                <FormSubDiv className='items-end! min-h-18!'>
+                                <FormSubDiv>
                                     <FormLabel label="Start Date:"></FormLabel>
                                     <DateEntry
                                         item={`projects.${index}.startDate`}
@@ -139,7 +139,7 @@ const Projects = () => {
                                 </FormSubDiv>
 
                                 <FormSubDiv className='flex-col'>
-                                    <IsCurrentCheckerButton item={`projects.${index}.isCurrent`} register={methods.register} value='I am Currently working on this project' className='min-w-80' />
+                                    <IsCurrentCheckerButton item={`projects.${index}.isCurrent`} register={methods.register} value='I am Currently working on this project' />
 
                                     <FormSubDiv>
                                         <FormLabel label="End Date:" ></FormLabel>
@@ -166,7 +166,15 @@ const Projects = () => {
                         </TextEntryContainer>
 
                         <DescriptionContainer>
-                            <FormLabel label="Project Description:" ></FormLabel>
+                            <div className='flex w-full flex-wrap items-center gap-3'>
+                                <FormLabel label="Project Description:" ></FormLabel>
+                                <GarudFieldButton
+                                    sectionKey='projects'
+                                    fieldKey='projectdescription'
+                                    sectionLabel='Projects'
+                                    index={index}
+                                />
+                            </div>
                             <TextAreaEntry
                                 item={`projects.${index}.projectdescription`}
                                 placeholder='Describe your project in 1-2 lines...'
@@ -181,7 +189,7 @@ const Projects = () => {
                             ></TextAreaEntry>
                         </DescriptionContainer>
 
-                        <FormSubDiv className='min-h-24! min-w-full flex-col items-start justify-start gap-3!'>
+                        <FormSubDiv>
                             <FormLabel label="Skill Stack Used:" ></FormLabel>
 
                             <TagInput
@@ -191,7 +199,7 @@ const Projects = () => {
                                 placeholder='Type a tool (e.g. React) and press comma...'
                             />
                         </FormSubDiv>
-                        {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='p-0! h-[5vh]' />}
+                        {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />}
                     </ObjectContainer>
                 ); // Clean return closure
             })}

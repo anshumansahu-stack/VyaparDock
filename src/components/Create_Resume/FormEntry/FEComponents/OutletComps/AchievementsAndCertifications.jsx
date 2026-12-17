@@ -7,6 +7,7 @@ import MainForm from '../../../FormElements/Containers/MainForm'
 import FormTitle from '../../../FormElements/FormAuxiliaries/FormTitle'
 import { DataContext } from '../../../DataContext'
 import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
+import FormDiv from '../../../FormElements/Containers/FormDiv'
 import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 
@@ -30,39 +31,39 @@ const AchievementsAndCertifications = () => {
 
       {fields.map((field, index) => {
         return ( // Main form logic
-          <ObjectContainer key={field.id} className='flex-row! w-full! place-content-around!'>
-            <TextEntry
-              item={`achievementsandcertifications.${index}.achtitle`}
-              childclassName='min-h-full!'
-              placeholder='Enter Achievement:'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                required: "Achievement is required!",
-                maxLength: { value: 150, message: "Must be under 150 characters" },
-                pattern: {
-                  value: /^[\p{L}0-9\s.,'&/()-]+$/u,
-                  message: "Contains invalid characters"
-                }
-              }}
-              className='min-w-1/4!'
-            ></TextEntry>
-            <TextEntry
-              item={`achievementsandcertifications.${index}.achdesc`}
-              className='min-w-[55%]'
-              childclassName='min-h-full! '
-              placeholder='Describe your Achievement:'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                required: "Description is required!",
-                minLength: { value: 10, message: "Please provide more detail (at least 10 characters)" },
-                maxLength: { value: 300, message: "Must be under 300 characters" }
-              }}
-            />
-            <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='min-h-full! text-[17px]' />
+          <ObjectContainer key={field.id}>
+            {/* Single-column slate glass card: achievement title stacks above
+                its description — zero horizontal overflow in the 50/50 pane. */}
+            <FormDiv>
+              <TextEntry
+                item={`achievementsandcertifications.${index}.achtitle`}
+                placeholder='Enter Achievement:'
+                register={methods.register}
+                formState={methods.formState}
+                control={methods.control}
+                validation={{
+                  required: "Achievement is required!",
+                  maxLength: { value: 150, message: "Must be under 150 characters" },
+                  pattern: {
+                    value: /^[\p{L}0-9\s.,'&/()-]+$/u,
+                    message: "Contains invalid characters"
+                  }
+                }}
+              ></TextEntry>
+              <TextEntry
+                item={`achievementsandcertifications.${index}.achdesc`}
+                placeholder='Describe your Achievement:'
+                register={methods.register}
+                formState={methods.formState}
+                control={methods.control}
+                validation={{
+                  required: "Description is required!",
+                  minLength: { value: 10, message: "Please provide more detail (at least 10 characters)" },
+                  maxLength: { value: 300, message: "Must be under 300 characters" }
+                }}
+              />
+              <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />
+            </FormDiv>
           </ObjectContainer>
         );
       })}
