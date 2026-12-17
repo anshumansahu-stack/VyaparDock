@@ -3,6 +3,7 @@ import { toast } from 'react-toastify'
 import { DataContext } from '../../DataContext'
 import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../../../config'
 import { readStoredResults } from '../../../Karman_o_meter/ROMContext'
+import { loadPendingSkillGroups, mergeSuggestedSkillGroups } from './aiDraftUtils'
 
 // ---------------------------------------------------------------------------
 // GarudFieldButton — targeted "✨ Refine with Garud" inline action rendered
@@ -18,7 +19,7 @@ import { readStoredResults } from '../../../Karman_o_meter/ROMContext'
 // from the persisted Karman-o-meter results in sessionStorage.
 // ---------------------------------------------------------------------------
 const GarudFieldButton = ({ sectionKey, fieldKey, sectionLabel, index }) => {
-  const { methods, setDraftHistory } = useContext(DataContext) || {}
+  const { methods, setDraftHistory, setPendingSkillGroups } = useContext(DataContext) || {}
   const [enhancing, setEnhancing] = useState(false)
 
   const handleEnhance = async () => {
@@ -30,7 +31,10 @@ const GarudFieldButton = ({ sectionKey, fieldKey, sectionLabel, index }) => {
     const jobDescription =
       typeof karman?.job_description === 'string' ? karman.job_description : ''
 
-    if (!resumeText.trim()) {
+    // Progressive state continuity: current_draft (methods.getValues()) is the
+    // strict canonical base — resume_text is optional read-only background, so
+    // this works without a stored audit as long as a JD is available.
+    if (!resumeText.trim() && !jobDescription.trim()) {
       toast.warn(
         'Garud needs your analyzed resume — run a Karman-o-meter audit first, then retry.'
       )
@@ -82,6 +86,15 @@ const GarudFieldButton = ({ sectionKey, fieldKey, sectionLabel, index }) => {
         )
       } catch {
         // storage may be unavailable; ignore
+      }
+
+      // Refresh the staged suggested-skill review pool from the server
+      // response (merged with any still-unreviewed groups; the backend
+      // already excludes skills present in the just-refined current_draft).
+      if (Array.isArray(data?.suggested_skill_groups) && typeof setPendingSkillGroups === 'function') {
+        setPendingSkillGroups(
+          mergeSuggestedSkillGroups(loadPendingSkillGroups() ?? [], data.suggested_skill_groups)
+        )
       }
 
       toast.success('Garud enhanced your bullets! 🦅')

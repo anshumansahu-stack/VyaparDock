@@ -102,8 +102,12 @@ export const normalizeAiDraft = (draft) => {
       category: asString(item.category),
       skillList: asStringArray(item.skillList),
     }))
-    // Guarantee non-empty skillList arrays (crash-safety + validation).
+    // Guarantee non-empty skillList arrays (crash-safety + validation) and
+    // drop any legacy "Suggested Skills [VERIFY]" quarantine category — the
+    // backend now returns unverified suggestions separately in
+    // suggested_skill_groups, so they must never render on the CV.
     .filter((item) => item.skillList.length > 0)
+    .filter((item) => !/verify/i.test(item.category))
 
   clean.responsibilities = asArray(src.responsibilities).map((item = {}) => ({
     position: asString(item.position),
@@ -155,4 +159,108 @@ export const countVerifyTokens = (node) => {
   if (Array.isArray(node)) return node.reduce((acc, n) => acc + countVerifyTokens(n), 0)
   if (typeof node === 'object') return Object.values(node).reduce((acc, n) => acc + countVerifyTokens(n), 0)
   return 0
+}
+
+// ---------------------------------------------------------------------------
+// Interactive staging pool for the backend's `suggested_skill_groups`
+// (semantically categorized unverified skill suggestions — never on the CV
+// until the user explicitly accepts them in the Garud popover). Persisted in
+// localStorage under PENDING_SKILLS_STORAGE_KEY so page refreshes never lose
+// staged suggestions or reviewed progress.
+// ---------------------------------------------------------------------------
+
+export const PENDING_SKILLS_STORAGE_KEY = 'vyapardock_pending_skills'
+
+// Fallback semantic category matching the backend's _DEFAULT_SKILL_CATEGORY.
+const DEFAULT_SKILL_CATEGORY = 'Tools & Platforms'
+
+const groupInto = (groups, byKey, category, skill) => {
+  const cleanCategory =
+    typeof category === 'string' && category.trim() !== '' ? category.trim() : DEFAULT_SKILL_CATEGORY
+  const key = cleanCategory.toLowerCase()
+  if (!byKey.has(key)) {
+    const group = { category: cleanCategory, skills: [] }
+    byKey.set(key, group)
+    groups.push(group)
+  }
+  const bucket = byKey.get(key)
+  const cleanSkill = typeof skill === 'string' ? skill.trim() : ''
+  if (cleanSkill && !bucket.skills.some((s) => s.toLowerCase() === cleanSkill.toLowerCase())) {
+    bucket.skills.push(cleanSkill)
+  }
+}
+
+// Defensively normalizes a backend `suggested_skill_groups` payload
+// ([{ category, skills: [...] }, ...]) into clean groups; empty groups and
+// malformed entries are dropped, duplicate categories/skills are collapsed
+// case-insensitively while preserving first-seen order.
+export const normalizeSuggestedSkillGroups = (raw) => {
+  if (!Array.isArray(raw)) return []
+  const groups = []
+  const byKey = new Map()
+  raw.forEach((item) => {
+    if (!item || typeof item !== 'object') return
+    const rawSkills = Array.isArray(item.skills) ? item.skills : []
+    rawSkills.forEach((skill) => groupInto(groups, byKey, item.category, skill))
+  })
+  return groups.filter((group) => group.skills.length > 0)
+}
+
+// Merges several normalized group lists (e.g. the persisted pending pool with
+// freshly returned server groups) into one deduplicated staging pool.
+export const mergeSuggestedSkillGroups = (...lists) =>
+  normalizeSuggestedSkillGroups(lists.flat())
+
+export const loadPendingSkillGroups = () => {
+  try {
+    const raw = localStorage.getItem(PENDING_SKILLS_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? normalizeSuggestedSkillGroups(parsed) : null
+  } catch {
+    return null
+  }
+}
+
+export const persistPendingSkillGroups = (groups) => {
+  try {
+    localStorage.setItem(PENDING_SKILLS_STORAGE_KEY, JSON.stringify(normalizeSuggestedSkillGroups(groups)))
+  } catch {
+    // storage may be unavailable; ignore
+  }
+}
+
+// Merges accepted skill strings into a technicalskills array (the exact
+// [{ category, skillList }] shape react-hook-form stores): case-insensitive
+// dedupe against EVERY existing category, appends to the matching category
+// (case-insensitive) or creates a clean new category object when absent —
+// zero [VERIFY] text ever touches the CV. Returns a NEW array.
+export const mergeSkillsIntoTechnicalSkills = (technicalSkills, category, skills) => {
+  const base = (Array.isArray(technicalSkills) ? technicalSkills : []).map((item = {}) => ({
+    category: typeof item.category === 'string' ? item.category : '',
+    skillList: Array.isArray(item.skillList) ? [...item.skillList] : [],
+  }))
+  const takenLower = new Set(
+    base.flatMap((item) => item.skillList.map((skill) => String(skill).trim().toLowerCase()))
+  )
+  const additions = []
+  const incoming = Array.isArray(skills) ? skills : [skills]
+  incoming.forEach((raw) => {
+    const skill = typeof raw === 'string' ? raw.trim() : ''
+    if (!skill || takenLower.has(skill.toLowerCase())) return
+    takenLower.add(skill.toLowerCase())
+    additions.push(skill)
+  })
+  if (additions.length === 0) return base
+  const targetName =
+    typeof category === 'string' && category.trim() !== '' ? category.trim() : DEFAULT_SKILL_CATEGORY
+  const target = base.find(
+    (item) => item.category.trim().toLowerCase() === targetName.toLowerCase()
+  )
+  if (target) {
+    target.skillList.push(...additions)
+  } else {
+    base.push({ category: targetName, skillList: additions })
+  }
+  return base
 }

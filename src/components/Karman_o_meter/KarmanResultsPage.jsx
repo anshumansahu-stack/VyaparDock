@@ -11,6 +11,10 @@ import SkillPill from './ResultsComps/SkillPill'
 import ShareMenu from './ResultsComps/ShareMenu'
 import { copyTextToClipboard } from './ResultsComps/clipboard'
 import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../config'
+import {
+  PENDING_SKILLS_STORAGE_KEY,
+  normalizeSuggestedSkillGroups,
+} from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
 
 // Plain-text report used by the share menu (WhatsApp / Email / Copy).
 const buildReportText = (r) => {
@@ -185,6 +189,10 @@ const KarmanResultsPage = () => {
       if (!response.ok) {
         throw new Error(data?.detail || data?.error || 'Resume draft generation failed')
       }
+      // Unverified missing-skill suggestions arrive in a separate semantic
+      // staging pool — never inside draft.technicalskills (zero premature CV
+      // injection). Persist them for the Garud popover review UI.
+      const suggestedGroups = normalizeSuggestedSkillGroups(data?.suggested_skill_groups)
       sessionStorage.setItem(
         'vyapardock_ai_resume',
         JSON.stringify({
@@ -195,8 +203,16 @@ const KarmanResultsPage = () => {
           iteration:
             typeof data?.iteration === 'number' && data.iteration >= 1 ? data.iteration : 1,
           job_description: typeof job_description === 'string' ? job_description : '',
+          suggested_skill_groups: suggestedGroups,
         })
       )
+      // Seed the persistent staging pool so a fresh Garud draft always starts
+      // from THIS audit's suggestions (overwrites any stale prior pool).
+      try {
+        localStorage.setItem(PENDING_SKILLS_STORAGE_KEY, JSON.stringify(suggestedGroups))
+      } catch {
+        // storage may be unavailable; ignore
+      }
       navigate('/create-resume')
     } catch (error) {
       setDraftError(error?.message || 'Something went wrong while drafting your CV.')

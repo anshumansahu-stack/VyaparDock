@@ -8,7 +8,12 @@ import Swal from 'sweetalert2'
 import { toast } from 'react-toastify';
 import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
 import TemplateSwitcher from './PagePreview/TemplateSwitcher'
-import { normalizeAiDraft } from './FormEntry/FEComponents/aiDraftUtils'
+import {
+  normalizeAiDraft,
+  normalizeSuggestedSkillGroups,
+  loadPendingSkillGroups,
+  persistPendingSkillGroups,
+} from './FormEntry/FEComponents/aiDraftUtils'
 import { API_BASE_URL } from '../../config'
 import { serializeResumeToText } from './utils/serializeResume'
 import {
@@ -34,6 +39,20 @@ const CreateResume = () => {
   // Karman-o-meter results page.
   const [aiDraftMeta, setAiDraftMeta] = useState({ active: false, warnings: [], iteration: 1, jobDescription: '' })
   const [draftHistory, setDraftHistory] = useState([])
+
+  // Interactive staging pool for the backend's suggested_skill_groups —
+  // semantically categorized unverified skills reviewed inside the Garud
+  // popover (never on the CV until explicitly accepted). Initialized from
+  // localStorage 'vyapardock_pending_skills' so refreshes keep review
+  // progress; every mutation goes through updatePendingSkillGroups which
+  // normalizes state AND persists it.
+  const [pendingSkillGroups, setPendingSkillGroups] = useState(() => loadPendingSkillGroups() ?? [])
+  const updatePendingSkillGroups = (groups) => {
+    const clean = normalizeSuggestedSkillGroups(groups)
+    setPendingSkillGroups(clean)
+    persistPendingSkillGroups(clean)
+    return clean
+  }
 
   // Phase 2 — Multi-template resume switcher. Persisted across reloads under
   // 'vyapardock_resume_template'; consumed by Page/TitleField/Separator/Header/
@@ -85,6 +104,8 @@ const CreateResume = () => {
     try { sessionStorage.removeItem('vyapardock_ai_resume') } catch { /* ignore */ }
     setAiDraftMeta({ active: false, warnings: [], iteration: 1, jobDescription: '' })
     setDraftHistory([])
+    // Clear the staged suggested-skill review pool as well.
+    updatePendingSkillGroups([])
 
     // Clear out the live React Hook Form state memory cache. 
     // Passing an empty object {} clears out every array matrix, checkbox, and text field instantly
@@ -139,6 +160,13 @@ const CreateResume = () => {
             typeof aiPayload?.job_description === 'string' ? aiPayload.job_description : '',
         })
         setDraftHistory([cleanDraft])
+        // Staged suggested-skill pool: prefer the persisted localStorage state
+        // (survives refreshes with accept/dismiss progress intact); fall back
+        // to the fresh handoff payload on first arrival from the results page.
+        const storedPending = loadPendingSkillGroups()
+        updatePendingSkillGroups(
+          storedPending ?? normalizeSuggestedSkillGroups(aiPayload?.suggested_skill_groups)
+        )
         toast.success('Garud has drafted your CV into the builder. 🦅')
         return cleanDraft
       }
@@ -713,7 +741,9 @@ const CreateResume = () => {
       selectedTemplate,
       setSelectedTemplate,
       draftHistory,
-      setDraftHistory
+      setDraftHistory,
+      pendingSkillGroups,
+      setPendingSkillGroups: updatePendingSkillGroups
     }}>
       {/* Phase 4 — leak-free dark slate-teal backdrop. On desktop the shell
           is viewport-locked: 100vh minus the ~4.56rem <Navbar /> (5rem budget)
@@ -806,6 +836,8 @@ const CreateResume = () => {
           setAiDraftMeta={setAiDraftMeta}
           draftHistory={draftHistory}
           setDraftHistory={setDraftHistory}
+          pendingSkillGroups={pendingSkillGroups}
+          setPendingSkillGroups={updatePendingSkillGroups}
         />
       </div>
     </DataContext.Provider>

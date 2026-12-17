@@ -3,7 +3,13 @@ import { useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
 import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../../../config'
 import { readStoredResults } from '../../../Karman_o_meter/ROMContext'
-import { countVerifyTokens, normalizeAiDraft, stripVerifyMarkers } from './aiDraftUtils'
+import {
+  countVerifyTokens,
+  mergeSkillsIntoTechnicalSkills,
+  normalizeAiDraft,
+  normalizeSuggestedSkillGroups,
+  stripVerifyMarkers,
+} from './aiDraftUtils'
 
 const QUICK_REFINEMENT_CHIPS = [
   'Quantify impact with metrics',
@@ -21,19 +27,34 @@ const MAX_GARUD_ROUNDS = 5
 // Phase 4 converted the old top AICopilotBar banner — which pushed the whole
 // builder layout down — into a floating bottom-right widget:
 //   • FAB: fixed bottom-6 right-6 z-50 circular glassmorphic orb (print:hidden)
-//     with a pulsing amber notification dot whenever a Garud draft is active
-//     or any [VERIFY] markers remain in the form, plus a hover tooltip.
+//     with a pulsing amber notification dot that stays lit ONLY while
+//     unreviewed items exist (staged suggested skills in pendingSkillGroups
+//     or any [VERIFY] markers in the live form) and auto-silences once
+//     everything is reviewed, plus a hover tooltip.
 //   • Popover: fixed bottom-24 right-6 z-50 glassmorphic card (animate-scale-in)
 //     holding every original control — Draft v{N} badge, Undo / Previous
-//     Version, [VERIFY] transparency notice, quick-refinement chips, custom
-//     refinement prompt + Refine, and Approve & Finalize. The ✕ minimizes the
-//     popover back into the corner orb without losing state (the draft itself
-//     lives in react-hook-form / localStorage, and open/minimize is internal).
+//     Version, the amber "Suggested Skill Additions (Review to Add)" staging
+//     section (1-click ＋ Add / ✕ per skill, ＋ Add All / ✕ per semantic
+//     category group, global Dismiss All — accepted skills merge cleanly into
+//     technicalskills, zero [VERIFY] text on the CV), [VERIFY] transparency
+//     notice (auto-swapped for a "✓ All suggestions reviewed" status),
+//     quick-refinement chips, custom refinement prompt + Refine, and Approve
+//     & Finalize. The ✕ minimizes the popover back into the corner orb
+//     without losing state (the draft itself lives in react-hook-form /
+//     localStorage, and open/minimize is internal).
 // CreateResume mounts this component once (always) and re-keys it when
 // aiDraftMeta.active flips, so the popover auto-opens exactly once on arrival
 // from "Enhance using Garud" — no effects, lint-clean under react-hooks v7.
 // ---------------------------------------------------------------------------
-const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setDraftHistory }) => {
+const AICopilotBar = ({
+  methods,
+  aiDraftMeta,
+  setAiDraftMeta,
+  draftHistory,
+  setDraftHistory,
+  pendingSkillGroups = [],
+  setPendingSkillGroups,
+}) => {
   const navigate = useNavigate()
   const [open, setOpen] = useState(() => Boolean(aiDraftMeta?.active))
   const [refining, setRefining] = useState(false)
@@ -61,9 +82,27 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
   const roundsReached = version >= MAX_GARUD_ROUNDS
   const showDiminishingTip = !roundsReached && version >= 3
 
-  // Live form snapshot — powers the FAB's pulsing [VERIFY] notification dot.
+  // Live form snapshot — the parent CreateResume subscribes via its own
+  // methods.watch() (liveData), so this re-evaluates on every keystroke and
+  // [VERIFY] detection stays live without a local subscription.
   const verifyCount = countVerifyTokens(methods.watch())
-  const needsAttention = Boolean(aiDraftMeta?.active) || verifyCount > 0
+
+  // Staged suggested-skill review pool (backend suggested_skill_groups) —
+  // semantically categorized, amber-highlighted, and NEVER on the CV until
+  // the user explicitly accepts a skill here.
+  const groups = useMemo(() => normalizeSuggestedSkillGroups(pendingSkillGroups), [pendingSkillGroups])
+  const pendingCount = groups.reduce((acc, group) => acc + group.skills.length, 0)
+
+  // Dynamic review gate: the amber notification ping on the 🦅 orb and the
+  // warning banner stay lit ONLY while unreviewed items exist — staged skill
+  // suggestions or any [VERIFY] marker remaining in the live form. Once
+  // everything is accepted/dismissed and the CV is clean, Garud silences its
+  // ping automatically and shows the subtle "✓ All suggestions reviewed" status.
+  const hasPendingReviews = pendingCount > 0 || verifyCount > 0
+
+  const updatePending = (nextGroups) => {
+    if (typeof setPendingSkillGroups === 'function') setPendingSkillGroups(nextGroups)
+  }
 
   const persistDraft = (values) => {
     try {
@@ -73,6 +112,65 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
     }
   }
 
+  // Accept a staged skill: merge it cleanly into the matching semantic
+  // category inside the LIVE technicalskills (case-insensitive dedupe; the
+  // category is created when absent — zero [VERIFY] text on the CV), refresh
+  // the <Page /> preview instantly, drop it from the staging pool and toast.
+  const acceptSkills = (category, skills, toastLabel) => {
+    const current = methods.getValues()
+    const updatedSkills = mergeSkillsIntoTechnicalSkills(current.technicalskills, category, skills)
+    methods.setValue('technicalskills', updatedSkills, { shouldDirty: true })
+    persistDraft(updatedSkills)
+    updatePending(
+      groups
+        .map((group) =>
+          group.category === category
+            ? {
+                ...group,
+                skills: group.skills.filter(
+                  (skill) => !skills.some((s) => s.toLowerCase() === skill.toLowerCase())
+                ),
+              }
+            : group
+        )
+        .filter((group) => group.skills.length > 0)
+    )
+    toast.success(toastLabel)
+  }
+
+  const acceptSkill = (category, skill) =>
+    acceptSkills(category, [skill], `Added ${skill} to ${category}`)
+
+  const acceptGroup = (category) => {
+    const group = groups.find((g) => g.category === category)
+    if (!group || group.skills.length === 0) return
+    acceptSkills(
+      category,
+      group.skills,
+      `Added ${group.skills.length} skill${group.skills.length > 1 ? 's' : ''} to ${category}`
+    )
+  }
+
+  // Dismiss a staged skill (or whole group / everything) — removes it from
+  // the staging pool WITHOUT ever touching the CV.
+  const dismissSkill = (category, skill) => {
+    updatePending(
+      groups
+        .map((group) =>
+          group.category === category
+            ? { ...group, skills: group.skills.filter((s) => s !== skill) }
+            : group
+        )
+        .filter((group) => group.skills.length > 0)
+    )
+  }
+
+  const dismissGroup = (category) => {
+    updatePending(groups.filter((group) => group.category !== category))
+  }
+
+  const dismissAllPending = () => updatePending([])
+
   // Iterative refinement — POST /generate-resume-draft with the current form
   // snapshot as `current_draft` plus the natural-language instruction.
   const handleRefine = async (preset) => {
@@ -81,7 +179,10 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
     if (!refinementInstruction || refining) return
     setRefineError(null)
 
-    if (!resumeText.trim()) {
+    // Progressive state continuity: current_draft (methods.getValues()) is the
+    // strict canonical base — resume_text is optional read-only background, so
+    // refinement still works without a stored audit as long as a JD exists.
+    if (!resumeText.trim() && !jobDescription.trim()) {
       setRefineError(
         'Garud needs your analyzed resume text to refine this draft — run a Karman-o-meter audit first. You can still edit manually or approve.'
       )
@@ -122,6 +223,12 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
             ? data.job_description
             : prev?.jobDescription || '',
       }))
+      // Refresh the staged suggested-skill pool from the server's canonical
+      // set (the backend already excludes skills present in current_draft,
+      // including anything the user just accepted).
+      if (data && Array.isArray(data.suggested_skill_groups)) {
+        updatePending(data.suggested_skill_groups)
+      }
       setInstruction('')
       toast.success('Garud refined your CV draft 🦅')
     } catch (error) {
@@ -156,6 +263,8 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
     } catch {
       // ignore
     }
+    // Finalized CV — the staging pool has been fully reviewed.
+    updatePending([])
     setAiDraftMeta((prev) => ({ ...prev, active: false }))
     setDraftHistory([])
     setOpen(false)
@@ -178,8 +287,10 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
         className='no-print group fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-indigo-600 text-2xl shadow-2xl shadow-black/40 transition-all duration-200 ease-out hover:scale-105 active:scale-95 print:hidden'
       >
         <span aria-hidden='true'>🦅</span>
-        {/* Pulsing notification dot — Garud draft active or [VERIFY] items left */}
-        {needsAttention && (
+        {/* Pulsing notification dot — lit ONLY while unreviewed items exist
+            (staged suggested skills or any [VERIFY] marker in the live form);
+            Garud silences it automatically once everything is reviewed. */}
+        {hasPendingReviews && (
           <span className='pointer-events-none absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5' aria-hidden='true'>
             <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75' />
             <span className='relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-slate-950 bg-amber-400' />
@@ -225,19 +336,104 @@ const AICopilotBar = ({ methods, aiDraftMeta, setAiDraftMeta, draftHistory, setD
             </div>
           </div>
 
-          {/* Transparency & counterfeit warning banner */}
-          <div className='rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100 md:text-[13px]'>
-            ⚠️{' '}
-            <span className='font-semibold'>
-              Garud drafted this from your uploaded resume &amp; target JD. Please review{' '}
-            </span>
-            <span className='rounded border border-amber-300/50 bg-amber-400/20 px-1 font-bold text-amber-200'>
-              [VERIFY]
-            </span>
-            <span className='font-semibold'>
-              {' '}tags and confirm all dates, metrics, and skills are truthful before exporting.
-            </span>
-          </div>
+          {/* Transparency & counterfeit warning banner — visible ONLY while
+              unreviewed items exist; auto-silenced with a subtle green
+              "all reviewed" status once the pool is empty and no [VERIFY]
+              markers remain in the live form. */}
+          {hasPendingReviews ? (
+            <div className='rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100 md:text-[13px]'>
+              ⚠️{' '}
+              <span className='font-semibold'>
+                Garud drafted this from your uploaded resume &amp; target JD. Please review{' '}
+              </span>
+              <span className='rounded border border-amber-300/50 bg-amber-400/20 px-1 font-bold text-amber-200'>
+                [VERIFY]
+              </span>
+              <span className='font-semibold'>
+                {' '}tags and the suggested skills below, and confirm all dates, metrics, and skills
+                are truthful before exporting.
+              </span>
+            </div>
+          ) : (
+            <div className='rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 md:text-[13px]'>
+              ✓ All suggestions reviewed — your CV is clean and ready to export.
+            </div>
+          )}
+
+          {/* ---- Staged suggested-skill additions (review pool — not on CV yet) ---- */}
+          {groups.length > 0 && (
+            <div className='rounded-xl border border-amber-400/50 bg-amber-500/10 p-3'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <span className='text-[11px] font-bold uppercase tracking-widest text-amber-200'>
+                  💡 Suggested Skill Additions (Review to Add) — {pendingCount}
+                </span>
+                <button
+                  type='button'
+                  onClick={dismissAllPending}
+                  className='rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-amber-500/25'
+                >
+                  ✕ Dismiss All
+                </button>
+              </div>
+              <div className='mt-2 flex flex-col gap-2.5'>
+                {groups.map((group) => (
+                  <div
+                    key={group.category}
+                    className='rounded-lg border border-amber-400/30 bg-slate-950/40 p-2.5'
+                  >
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
+                      <span className='text-[11px] font-semibold uppercase tracking-wider text-amber-100/90'>
+                        {group.category}
+                      </span>
+                      <div className='flex items-center gap-1.5'>
+                        <button
+                          type='button'
+                          onClick={() => acceptGroup(group.category)}
+                          className='rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-emerald-500/35'
+                        >
+                          ＋ Add All
+                        </button>
+                        <button
+                          type='button'
+                          onClick={() => dismissGroup(group.category)}
+                          aria-label={`Dismiss all ${group.category} suggestions`}
+                          className='rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/60 transition-all duration-200 ease-out hover:bg-white/15 hover:text-white'
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                    <div className='mt-1.5 flex flex-wrap gap-1.5'>
+                      {group.skills.map((skill) => (
+                        <span
+                          key={skill}
+                          className='inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-[11px] font-semibold text-amber-200'
+                        >
+                          {skill}
+                          <button
+                            type='button'
+                            onClick={() => acceptSkill(group.category, skill)}
+                            aria-label={`Add ${skill} to ${group.category}`}
+                            className='ml-0.5 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-1.5 text-[10px] font-bold text-emerald-200 transition-all duration-200 ease-out hover:bg-emerald-500/35'
+                          >
+                            ＋ Add
+                          </button>
+                          <button
+                            type='button'
+                            onClick={() => dismissSkill(group.category, skill)}
+                            aria-label={`Dismiss ${skill}`}
+                            className='rounded-full border border-white/15 bg-white/5 px-1.5 text-[10px] font-bold text-white/60 transition-all duration-200 ease-out hover:bg-white/15 hover:text-white'
+                          >
+                            ✕
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Backend warnings in a collapsible details strip */}
           {warnings.length > 0 && (
