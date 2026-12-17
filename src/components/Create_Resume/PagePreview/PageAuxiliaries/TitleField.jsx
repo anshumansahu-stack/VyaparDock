@@ -1,40 +1,48 @@
 import React, { useContext } from 'react'
 import { DataContext } from '../../DataContext'
-import TextFieldContainer from './TextFieldContainer'
-// Template-aware section heading — styling is driven by the selectedTemplate
-// value exposed through DataContext ('classic' | 'modern' | 'minimal').
-// Every variant renders real selectable text for ATS/print vector export.
+
+// ---------------------------------------------------------------------------
+// Phase 5 — Template-aware section headings (real selectable vector text):
+//   classic → bold uppercase EB Garamond (Alexander J. Chen style)
+//   modern  → bold uppercase Inter in deep slate with a short teal accent
+//             underline bar (Sarah K. Martinez style)
+//   minimal → wide letter-spaced uppercase Inter, small & quiet
+//             (Marcus Vance style)
+// cqw sizes scale with the @container sheet; the 194mm A4 @media print lock
+// keeps them crisp in the vector export (print-color-adjust: exact is
+// inherited, so the teal underline bar prints crisply).
+// ---------------------------------------------------------------------------
+const SANS = 'font-[Inter,ui-sans-serif,system-ui,sans-serif]'
+const SERIF = 'font-[EB_Garamond,Georgia,serif]'
+
 const TitleField = (props) => {
   const ctx = useContext(DataContext) || {}
   const template = ctx.selectedTemplate || 'classic'
 
   if (template === 'modern') {
-    // Modern: crisp geometric sans in deep slate with a subtle teal left-accent bar.
     return (
-      <TextFieldContainer className={'font-sans font-bold normal-case tracking-wide text-[#0f2942] print:text-[#0f2942] ' + (props.className || '')}>
-        <span
-          aria-hidden="true"
-          className="inline-block h-[2.4cqw] min-h-3 w-[0.45cqw] min-w-[3px] rounded-full bg-[#0d9488] print:bg-[#0f2942]"
-        />
-        {props.title}
-      </TextFieldContainer>
+      <div className={'flex flex-col items-start gap-[0.35cqw] ' + (props.className || '')}>
+        <span className={SANS + ' text-[2cqw] font-bold uppercase tracking-wide text-slate-900 print:text-slate-900'}>
+          {props.title}
+        </span>
+        <span aria-hidden='true' className='block h-[2px] w-8 bg-teal-600 print:bg-teal-600' />
+      </div>
     )
   }
 
   if (template === 'minimal') {
-    // Minimal: editorial serif with understated uppercase tracked labels.
     return (
-      <TextFieldContainer className={'font-[Georgia,serif] font-semibold uppercase tracking-[0.18em] text-slate-800 print:text-black ' + (props.className || '')}>
+      <div className={SANS + ' text-[1.5cqw] font-semibold uppercase tracking-[0.16em] text-slate-800 print:text-slate-900 ' + (props.className || '')}>
         {props.title}
-      </TextFieldContainer>
+      </div>
     )
   }
 
-  // Classic (default): EB Garamond uppercase serif.
+  // classic (default): bold uppercase classic serif.
   return (
-    <TextFieldContainer className={'uppercase font-[EB_Garamond] font-bold ' + (props.className || '')}>
+    <div className={SERIF + ' text-[2.1cqw] font-bold uppercase tracking-wide text-black print:text-black ' + (props.className || '')}>
       {props.title}
-    </TextFieldContainer>
+    </div>
   )
 }
 

@@ -5,7 +5,6 @@ import FormDiv from '../../../FormElements/Containers/FormDiv'
 import FormSubDiv from '../../../FormElements/Containers/FormSubDiv'
 import MainForm from '../../../FormElements/Containers/MainForm'
 import FormTitle from '../../../FormElements/FormAuxiliaries/FormTitle'
-import DateEntry from '../../../FormElements/EntryFields/DateEntry'
 import { DataContext } from '../../../DataContext'
 import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 
@@ -17,6 +16,9 @@ const PersonalDetails = () => {
       {/* //FormProvider is imported here itself */}
       <FormTitle title="Personal Details"></FormTitle>
       <ObjectContainer>
+        {/* Single-column slate glass card: all 13 personal fields flow in one
+            logical top-to-bottom order — the legacy split left/right FormDiv
+            columns are gone, so no field ever stacks out of sequence. */}
         <FormDiv>
           <FormSubDiv>
             <FormLabel label="First name:"></FormLabel>
@@ -38,6 +40,24 @@ const PersonalDetails = () => {
             ></TextEntry>
           </FormSubDiv>
           <FormSubDiv>
+            <FormLabel label="Last name:"></FormLabel>
+            <TextEntry
+              item='lastname'
+              placeholder='Enter Last Name'
+              register={methods.register}
+              formState={methods.formState}
+              control={methods.control}
+              validation={{
+                required: "Last name is required",
+                maxLength: { value: 40, message: "Must be under 40 characters" },
+                pattern: {
+                  value: /^[\p{L}\s'-]+$/u,
+                  message: "Only letters, spaces, hyphens, and apostrophes allowed"
+                }
+              }}>
+            </TextEntry>
+          </FormSubDiv>
+          <FormSubDiv>
             <FormLabel label="Role:"></FormLabel>
             <TextEntry
               item='currRole'
@@ -55,103 +75,6 @@ const PersonalDetails = () => {
                 }
               }}
             ></TextEntry>
-          </FormSubDiv>
-          <FormSubDiv>
-            <FormLabel label="Phone:"></FormLabel>
-            <TextEntry
-              item='phone'
-              placeholder='+91-1234567890'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                required: "Phone number is required",
-                pattern: { value: /^\+?[0-9\s\-]{10,15}$/, message: "Invalid phone format structure" }
-              }}
-            ></TextEntry>
-          </FormSubDiv>
-          <FormSubDiv>
-            <FormLabel label="Email:"></FormLabel>
-            <TextEntry
-              item='email'
-              placeholder='abc@dmail.com'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                required: "Email is required",
-                pattern: { value: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, message: "Invalid email format" }
-              }}
-            ></TextEntry>
-          </FormSubDiv>
-          <FormSubDiv>
-            <FormLabel label="State:" ></FormLabel>
-            <TextEntry
-              item='state'
-              placeholder='State'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                maxLength: { value: 56, message: "Must be under 56 characters" },// Name of the longest state/Province is 56 letters
-                pattern: {
-                  value: /^[A-Za-z\s.'-]+$/,
-                  message: "Only letters, spaces, and basic punctuation allowed"
-                }
-              }}
-            ></TextEntry>
-          </FormSubDiv>
-          <FormSubDiv>
-            <FormLabel label="Postal Code:"></FormLabel>
-            <TextEntry
-              item='postalcode'
-              placeholder='654321'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                pattern: {
-                  value: /^[A-Za-z0-9][A-Za-z0-9\s-]{2,9}[A-Za-z0-9]$/,
-                  message: "Enter a valid postal code"
-                }
-              }}
-            ></TextEntry>
-          </FormSubDiv>
-          <FormSubDiv>
-            <FormLabel label="LinkedIn:" ></FormLabel>
-            <TextEntry
-              item='linkedin'
-              placeholder='linkedin.com/'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                pattern: {
-                  value: /^(https?:\/\/)?(www\.)?linkedin\.com\/(in|pub)\/[A-Za-z0-9\-_%]+\/?$/,
-                  message: "Enter a valid LinkedIn profile URL"
-                }
-              }}
-            ></TextEntry>
-          </FormSubDiv>
-        </FormDiv>
-        <FormDiv>
-          <FormSubDiv>
-            <FormLabel label="Last name:"></FormLabel>
-            <TextEntry
-              item='lastname'
-              placeholder='Enter Last Name'
-              register={methods.register}
-              formState={methods.formState}
-              control={methods.control}
-              validation={{
-                required: "Last name is required",
-                maxLength: { value: 40, message: "Must be under 40 characters" },
-                pattern: {
-                  value: /^[\p{L}\s'-]+$/u,
-                  message: "Only letters, spaces, hyphens, and apostrophes allowed"
-                }
-              }}>
-            </TextEntry>
           </FormSubDiv>
           <FormSubDiv>
             <FormLabel label="Organisation:"></FormLabel>
@@ -173,6 +96,20 @@ const PersonalDetails = () => {
             ></TextEntry>
           </FormSubDiv>
           <FormSubDiv>
+            <FormLabel label="Phone:"></FormLabel>
+            <TextEntry
+              item='phone'
+              placeholder='+91-1234567890'
+              register={methods.register}
+              formState={methods.formState}
+              control={methods.control}
+              validation={{
+                required: "Phone number is required",
+                pattern: { value: /^\+?[0-9\s\-]{10,15}$/, message: "Invalid phone format structure" }
+              }}
+            ></TextEntry>
+          </FormSubDiv>
+          <FormSubDiv>
             <FormLabel label="Alt. Phone:"> </FormLabel>
             <TextEntry
               item='altphone'
@@ -182,6 +119,20 @@ const PersonalDetails = () => {
               control={methods.control}
               validation={{
                 pattern: { value: /^\+?[0-9\s\-]{10,15}$/, message: "Invalid alternative phone format" }
+              }}
+            ></TextEntry>
+          </FormSubDiv>
+          <FormSubDiv>
+            <FormLabel label="Email:"></FormLabel>
+            <TextEntry
+              item='email'
+              placeholder='abc@dmail.com'
+              register={methods.register}
+              formState={methods.formState}
+              control={methods.control}
+              validation={{
+                required: "Email is required",
+                pattern: { value: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, message: "Invalid email format" }
               }}
             ></TextEntry>
           </FormSubDiv>
@@ -197,6 +148,23 @@ const PersonalDetails = () => {
                 maxLength: { value: 40, message: "Must be under 40 characters" },
                 pattern: {
                   value: /^[\p{L}\s.'-]+$/u,
+                  message: "Only letters, spaces, and basic punctuation allowed"
+                }
+              }}
+            ></TextEntry>
+          </FormSubDiv>
+          <FormSubDiv>
+            <FormLabel label="State:" ></FormLabel>
+            <TextEntry
+              item='state'
+              placeholder='State'
+              register={methods.register}
+              formState={methods.formState}
+              control={methods.control}
+              validation={{
+                maxLength: { value: 56, message: "Must be under 56 characters" },// Name of the longest state/Province is 56 letters
+                pattern: {
+                  value: /^[A-Za-z\s.'-]+$/,
                   message: "Only letters, spaces, and basic punctuation allowed"
                 }
               }}
@@ -220,6 +188,22 @@ const PersonalDetails = () => {
             ></TextEntry>
           </FormSubDiv>
           <FormSubDiv>
+            <FormLabel label="Postal Code:"></FormLabel>
+            <TextEntry
+              item='postalcode'
+              placeholder='654321'
+              register={methods.register}
+              formState={methods.formState}
+              control={methods.control}
+              validation={{
+                pattern: {
+                  value: /^[A-Za-z0-9][A-Za-z0-9\s-]{2,9}[A-Za-z0-9]$/,
+                  message: "Enter a valid postal code"
+                }
+              }}
+            ></TextEntry>
+          </FormSubDiv>
+          <FormSubDiv>
             <FormLabel label="Github Link:" ></FormLabel>
             <TextEntry
               item='github'
@@ -231,6 +215,22 @@ const PersonalDetails = () => {
                 pattern: {
                   value: /^(https?:\/\/)?(www\.)?github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/?$/,
                   message: "Enter a valid GitHub profile URL"
+                }
+              }}
+            ></TextEntry>
+          </FormSubDiv>
+          <FormSubDiv>
+            <FormLabel label="LinkedIn:" ></FormLabel>
+            <TextEntry
+              item='linkedin'
+              placeholder='linkedin.com/'
+              register={methods.register}
+              formState={methods.formState}
+              control={methods.control}
+              validation={{
+                pattern: {
+                  value: /^(https?:\/\/)?(www\.)?linkedin\.com\/(in|pub)\/[A-Za-z0-9\-_%]+\/?$/,
+                  message: "Enter a valid LinkedIn profile URL"
                 }
               }}
             ></TextEntry>

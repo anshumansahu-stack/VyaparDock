@@ -47,7 +47,7 @@ const TextEntry = (props) => {
         const shouldShowError = !!fieldError && (isTouched || hasGlobalErrors);
 
         return (
-          <div className={'flex flex-col ' + (props.className || "")}>
+          <div className={'w-full flex flex-col ' + (props.className || "")}>
             <input
               className={`border-solid border h-8 w-full rounded-md p-2 text-white disabled:text-white/30 disabled:bg-transparent disabled:cursor-not-allowed disabled:placeholder:text-white/30
    ${!shouldShowError

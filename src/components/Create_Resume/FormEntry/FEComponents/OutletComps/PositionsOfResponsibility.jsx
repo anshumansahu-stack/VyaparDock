@@ -14,7 +14,6 @@ import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
-import TextEntryContainer from '../../../FormElements/Containers/TextEntryContainer'
 import GarudFieldButton from '../GarudFieldButton'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
@@ -28,10 +27,10 @@ const PositionsOfResponsibility = () => {
     })
 
     // Whats a nested state and why it happened here?
-    // state updation: when i checked the box, useEffect set the enddate value to present.
+    // state updation: when i checked the box, useEffect set the endDate value to present.
     // after that as the value changes, methods.watch() creates a new array reference of the same because some data was changed.
     // useEffect runs again to evaluate the entire card layout.
-    // This process keeps going on again and again that disabling the enddate is not achieved. 
+    // This process keeps going on again and again that disabling the endDate is not achieved. 
     // useWatch() hook fixes the same.
 
     const watchAllresponsibilities = useWatch({ // handling nested states
@@ -104,90 +103,84 @@ const PositionsOfResponsibility = () => {
 
                 return ( // Main form logic
                     <ObjectContainer key={field.id}>
-                        <TextEntryContainer>
-                            <FormDiv>
-                                <FormSubDiv>
-                                    <FormLabel label="Position:"></FormLabel>
-                                    <TextEntry
-                                        item={`responsibilities.${index}.position`}
-                                        placeholder='Enter Position'
-                                        register={methods.register}
-                                        formState={methods.formState}
-                                        control={methods.control}
-                                        validation={{
-                                            required: "Position is required",
-                                            maxLength: { value: 100, message: "Must be under 100 characters" },
-                                            pattern: {
-                                                value: /^[\p{L}0-9\s.,'&/()-]+$/u,
-                                                message: "Contains invalid characters"
-                                            }
-                                        }}
-                                    ></TextEntry>
-                                </FormSubDiv>
-                                <FormSubDiv>
-                                    <FormLabel label="Start Date:"></FormLabel>
-                                    <DateEntry
-                                        item={`responsibilities.${index}.startDate`}
-                                        placeholder='dd-mm-yyyy'
-                                        register={methods.register}
-                                        formState={methods.formState}
-                                        control={methods.control}
-                                        validation={{
-                                            required: "Start date is required",
-                                            validate: (val) => new Date(val) <= new Date() || "Date cannot be in future"
-                                        }}
-                                    ></DateEntry>
-                                </FormSubDiv>
-                            </FormDiv>
-
-                            <FormDiv>
-                                <FormSubDiv>
-                                    <FormLabel label="Organisation:"></FormLabel>
-                                    <TextEntry
-                                        item={`responsibilities.${index}.organisation`}
-                                        placeholder='eg., JP Morgan'
-                                        register={methods.register}
-                                        formState={methods.formState}
-                                        control={methods.control}
-                                        validation={{
-                                            required: "Organisation name is required",
-                                            maxLength: { value: 100, message: "Must be under 100 characters" },
-                                            pattern: {
-                                                value: /^[\p{L}0-9\s.,'&/()-]+$/u,
-                                                message: "Contains invalid characters"
-                                            }
-                                        }}
-                                    ></TextEntry>
-                                </FormSubDiv>
-
-                                <FormSubDiv className='flex-col'>
-                                    <IsCurrentCheckerButton item={`responsibilities.${index}.isCurrent`} register={methods.register} />
-
-                                    <FormSubDiv>
-                                        <FormLabel label="End Date:" ></FormLabel>
-                                        <DateEntry
-                                            item={`responsibilities.${index}.endDate`}
-                                            placeholder='dd-mm-yyyy'
-                                            register={methods.register}
-                                            disabled={isCurrentJob}
-                                            formState={methods.formState}
-                                            control={methods.control}
-                                            validation={{
-                                                required: !isCurrentJob ? "End date is required" : false,
-                                                validate: (value) => {
-                                                    if (isCurrentJob || value === "Present" || !value) return true;
-                                                    const start = methods.getValues(`responsibilities.${index}.startDate`);
-                                                    if (!start) return true;
-                                                    return new Date(value) > new Date(start) || "Must be after start date";
-                                                }
-                                            }}
-                                        />
-                                    </FormSubDiv>
-                                </FormSubDiv>
-
-                            </FormDiv>
-
-                        </TextEntryContainer>
+                        {/* Single-column slate glass card: every responsibility field flows in one
+                            logical top-to-bottom order inside a single FormDiv — the legacy
+                            split left/right FormDiv columns are gone. */}
+                        <FormDiv>
+                            <FormSubDiv>
+                                <FormLabel label="Position:"></FormLabel>
+                                <TextEntry
+                                    item={`responsibilities.${index}.position`}
+                                    placeholder='Enter Position'
+                                    register={methods.register}
+                                    formState={methods.formState}
+                                    control={methods.control}
+                                    validation={{
+                                        required: "Position is required",
+                                        maxLength: { value: 100, message: "Must be under 100 characters" },
+                                        pattern: {
+                                            value: /^[\p{L}0-9\s.,'&/()-]+$/u,
+                                            message: "Contains invalid characters"
+                                        }
+                                    }}
+                                ></TextEntry>
+                            </FormSubDiv>
+                            <FormSubDiv>
+                                <FormLabel label="Organisation:"></FormLabel>
+                                <TextEntry
+                                    item={`responsibilities.${index}.organisation`}
+                                    placeholder='eg., JP Morgan'
+                                    register={methods.register}
+                                    formState={methods.formState}
+                                    control={methods.control}
+                                    validation={{
+                                        required: "Organisation name is required",
+                                        maxLength: { value: 100, message: "Must be under 100 characters" },
+                                        pattern: {
+                                            value: /^[\p{L}0-9\s.,'&/()-]+$/u,
+                                            message: "Contains invalid characters"
+                                        }
+                                    }}
+                                ></TextEntry>
+                            </FormSubDiv>
+                            <FormSubDiv>
+                                <FormLabel label="Start Date:"></FormLabel>
+                                <DateEntry
+                                    item={`responsibilities.${index}.startDate`}
+                                    placeholder='dd-mm-yyyy'
+                                    register={methods.register}
+                                    formState={methods.formState}
+                                    control={methods.control}
+                                    validation={{
+                                        required: "Start date is required",
+                                        validate: (val) => new Date(val) <= new Date() || "Date cannot be in future"
+                                    }}
+                                ></DateEntry>
+                            </FormSubDiv>
+                            <FormSubDiv>
+                                <IsCurrentCheckerButton item={`responsibilities.${index}.isCurrent`} register={methods.register} />
+                            </FormSubDiv>
+                            <FormSubDiv>
+                                <FormLabel label="End Date:" ></FormLabel>
+                                <DateEntry
+                                    item={`responsibilities.${index}.endDate`}
+                                    placeholder='dd-mm-yyyy'
+                                    register={methods.register}
+                                    disabled={isCurrentJob}
+                                    formState={methods.formState}
+                                    control={methods.control}
+                                    validation={{
+                                        required: !isCurrentJob ? "End date is required" : false,
+                                        validate: (value) => {
+                                            if (isCurrentJob || value === "Present" || !value) return true;
+                                            const start = methods.getValues(`responsibilities.${index}.startDate`);
+                                            if (!start) return true;
+                                            return new Date(value) > new Date(start) || "Must be after start date";
+                                        }
+                                    }}
+                                />
+                            </FormSubDiv>
+                        </FormDiv>
 
                         <DescriptionContainer>
                             <div className='flex w-full flex-wrap items-center gap-3'>
@@ -234,7 +227,7 @@ const PositionsOfResponsibility = () => {
                         })
                     }
                 }></AddNewButton>
-            {/* The above onclick will add to the experience section in particular. For any other form the fields will be different. So it needs to be as an attribute passed as props and not at the object level. */}
+            {/* The above onclick will add to the experience section in particular. For any other form the fields will be different. So it needs to be as a props attribute passed as props and not at the object level. */}
         </MainForm>
     )
 }

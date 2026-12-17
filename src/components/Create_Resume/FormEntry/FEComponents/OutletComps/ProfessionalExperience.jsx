@@ -14,7 +14,6 @@ import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
-import TextEntryContainer from '../../../FormElements/Containers/TextEntryContainer'
 import GarudFieldButton from '../GarudFieldButton'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
@@ -107,125 +106,120 @@ const ProfessionalExperience = () => {
 
         return ( // Main form logic
           <ObjectContainer key={field.id} >
-            <TextEntryContainer>
-              <FormDiv>
-                <FormSubDiv>
-                  <FormLabel label="Job Title:"></FormLabel>
-                  <TextEntry
-                    item={`experiences.${index}.jobtitle`}
-                    placeholder='Enter Job Title'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "Job title is required",
-                      maxLength: { value: 100, message: "Must be under 100 characters" },
-                      pattern: {
-                        value: /^[\p{L}0-9\s.,'&/()-]+$/u,
-                        message: "Contains invalid characters"
-                      }
-                    }}// Permissive on digits and punctuation as job titles need them occassionally.
-                  ></TextEntry>
-                </FormSubDiv>
-                <FormSubDiv>
-                  <FormLabel label="Start Date:"></FormLabel>
-                  <DateEntry
-                    item={`experiences.${index}.startDate`}
-                    placeholder='dd-mm-yyyy'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "Start date is required",
-                      validate: (val) => new Date(val) <= new Date() || "Date cannot be in future"
-                    }}
-                  ></DateEntry>
-                </FormSubDiv>
-                <FormSubDiv>
-                  <FormLabel label="State:" ></FormLabel>
-                  <TextEntry
-                    item={`experiences.${index}.jobstate`}
-                    placeholder='State'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "State is required",
-                      maxLength: { value: 56, message: "Must be under 56 characters" },
-                      pattern: {
-                        value: /^[\p{L}\s.'-]+$/u,
-                        message: "Only letters, spaces, and basic punctuation allowed"
-                      }
-                    }}
-                  ></TextEntry>
-                </FormSubDiv>
-              </FormDiv>
-
-              <FormDiv>
-                <FormSubDiv>
-                  <FormLabel label="Employer:"></FormLabel>
-                  <TextEntry
-                    item={`experiences.${index}.employer`}
-                    placeholder='eg., JP Morgan'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "Employer name is required",
-                      maxLength: { value: 100, message: "Must be under 100 characters" },
-                      pattern: {
-                        value: /^[\p{L}0-9\s.,'&/()-]+$/u,
-                        message: "Contains invalid characters"
-                      }
-                    }}
-                  ></TextEntry>
-                </FormSubDiv>
-
-                <FormSubDiv className='flex-col'>
-                  <IsCurrentCheckerButton item={`experiences.${index}.isCurrent`} register={methods.register} />
-
-                  <FormSubDiv>
-                    <FormLabel label="End Date:" ></FormLabel>
-                    <DateEntry
-                      item={`experiences.${index}.endDate`}
-                      placeholder='dd-mm-yyyy'
-                      register={methods.register}
-                      disabled={isCurrentJob}
-                      formState={methods.formState}
-                      control={methods.control}
-                      validation={{
-                        required: !isCurrentJob ? "End date is required" : false,
-                        validate: (value) => {
-                          if (isCurrentJob || value === "Present" || !value) return true;
-                          const start = methods.getValues(`experiences.${index}.startDate`);
-                          if (!start) return true;
-                          return new Date(value) > new Date(start) || "Must be after start date";
-                        }
-                      }}
-                    />
-                  </FormSubDiv>
-                </FormSubDiv>
-
-                <FormSubDiv>
-                  <FormLabel label="City:" ></FormLabel>
-                  <TextEntry
-                    item={`experiences.${index}.jobcity`}
-                    placeholder='City'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "City is required",
-                      maxLength: { value: 58, message: "Must be under 58 characters" },
-                      pattern: {
-                        value: /^[\p{L}\s.'-]+$/u,
-                        message: "Only letters, spaces, and basic punctuation allowed"
-                      }
-                    }}
-                  ></TextEntry>
-                </FormSubDiv>
-              </FormDiv>
-            </TextEntryContainer>
+            {/* Single-column slate glass card: every experience field flows in one
+                logical top-to-bottom order inside a single FormDiv — the legacy
+                split left/right FormDiv columns are gone. */}
+            <FormDiv>
+              <FormSubDiv>
+                <FormLabel label="Job Title:"></FormLabel>
+                <TextEntry
+                  item={`experiences.${index}.jobtitle`}
+                  placeholder='Enter Job Title'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "Job title is required",
+                    maxLength: { value: 100, message: "Must be under 100 characters" },
+                    pattern: {
+                      value: /^[\p{L}0-9\s.,'&/()-]+$/u,
+                      message: "Contains invalid characters"
+                    }
+                  }}// Permissive on digits and punctuation as job titles need them occassionally.
+                ></TextEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="Employer:"></FormLabel>
+                <TextEntry
+                  item={`experiences.${index}.employer`}
+                  placeholder='eg., JP Morgan'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "Employer name is required",
+                    maxLength: { value: 100, message: "Must be under 100 characters" },
+                    pattern: {
+                      value: /^[\p{L}0-9\s.,'&/()-]+$/u,
+                      message: "Contains invalid characters"
+                    }
+                  }}
+                ></TextEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="City:" ></FormLabel>
+                <TextEntry
+                  item={`experiences.${index}.jobcity`}
+                  placeholder='City'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "City is required",
+                    maxLength: { value: 58, message: "Must be under 58 characters" },
+                    pattern: {
+                      value: /^[\p{L}\s.'-]+$/u,
+                      message: "Only letters, spaces, and basic punctuation allowed"
+                    }
+                  }}
+                ></TextEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="State:" ></FormLabel>
+                <TextEntry
+                  item={`experiences.${index}.jobstate`}
+                  placeholder='State'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "State is required",
+                    maxLength: { value: 56, message: "Must be under 56 characters" },
+                    pattern: {
+                      value: /^[\p{L}\s.'-]+$/u,
+                      message: "Only letters, spaces, and basic punctuation allowed"
+                    }
+                  }}
+                ></TextEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="Start Date:"></FormLabel>
+                <DateEntry
+                  item={`experiences.${index}.startDate`}
+                  placeholder='dd-mm-yyyy'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "Start date is required",
+                    validate: (val) => new Date(val) <= new Date() || "Date cannot be in future"
+                  }}
+                ></DateEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <IsCurrentCheckerButton item={`experiences.${index}.isCurrent`} register={methods.register} />
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="End Date:" ></FormLabel>
+                <DateEntry
+                  item={`experiences.${index}.endDate`}
+                  placeholder='dd-mm-yyyy'
+                  register={methods.register}
+                  disabled={isCurrentJob}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: !isCurrentJob ? "End date is required" : false,
+                    validate: (value) => {
+                      if (isCurrentJob || value === "Present" || !value) return true;
+                      const start = methods.getValues(`experiences.${index}.startDate`);
+                      if (!start) return true;
+                      return new Date(value) > new Date(start) || "Must be after start date";
+                    }
+                  }}
+                />
+              </FormSubDiv>
+            </FormDiv>
 
             <DescriptionContainer>
               <div className='flex w-full flex-wrap items-center gap-3'>
@@ -276,7 +270,7 @@ const ProfessionalExperience = () => {
             console.log('after adding new', methods.getValues('experiences'))
           }
         }></AddNewButton>
-      {/* The above onclick will add to the experience section in particular. For any other form the fields will be different. So it needs to be as an attribute passed as props and not at the object level. */}
+      {/* The above onclick will add to the experience section in particular. For any other form the fields will be different. So it needs to be as a props attribute passed as props and not at the object level. */}
     </MainForm>
   )
 }

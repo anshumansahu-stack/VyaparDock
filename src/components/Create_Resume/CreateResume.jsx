@@ -264,9 +264,23 @@ const CreateResume = () => {
 
   const liveData = methods.watch() //This will watch the livedata of the form
 
+  // The "Unsaved Changes" save prompt should only guard EXITS from the Resume
+  // Builder — step-to-step navigation (Next -> / <- Prev) inside /create_resume
+  // or /create-resume must never pop the modal. Progress is instead backed up
+  // silently to localStorage by Stepper.handleNext / handlePrev.
+  const isResumeBuilderPath = (pathname) =>
+    pathname.startsWith('/create_resume') || pathname.startsWith('/create-resume');
+
   const blocker = useBlocker( // This is for asking the save prompt
-    ({ currentLocation, nextLocation }) =>
-      isDirty && currentLocation.pathname !== nextLocation.pathname
+    ({ currentLocation, nextLocation }) => {
+      if (!isDirty) return false;
+      if (currentLocation.pathname === nextLocation.pathname) return false;
+      // Allow seamless step-to-step navigation inside the Resume Builder
+      if (isResumeBuilderPath(currentLocation.pathname) && isResumeBuilderPath(nextLocation.pathname)) {
+        return false;
+      }
+      return true;
+    }
   );
 
   
@@ -389,17 +403,48 @@ const CreateResume = () => {
     toast.info('Print dialog opened — choose "Save as PDF" for a text-selectable, ATS-friendly resume.');
   };
 
+  // Garud (🦅) pre-print tip — dark-themed SweetAlert2 (bg-moonwalker, matching
+  // every other dialog in the builder) that arms the user on Save-as-PDF +
+  // 100% scale; confirming fires the native vector print pipeline.
+  const showGarudPrintTip = async () => {
+    const { isConfirmed } = await Swal.fire({
+      title: "<strong>🦅 Print Tip from Garud</strong>",
+      html: `In the print dialog, choose <b>'Save as PDF'</b> and ensure <b>Scale is set to 100% (Default)</b> for crisp A4 margins.`,
+      icon: "info",
+      color: 'white',
+      customClass: {
+        popup: 'bg-moonwalker',
+        title: 'font-[Freeman] !text-[43px]',
+        htmlContainer: 'font-[Braah_One]'
+      },
+      showCancelButton: true,
+      confirmButtonText: `<b>Print / Save PDF →</b>`,
+      cancelButtonText: `<b>Cancel</b>`,
+    });
+    if (isConfirmed) {
+      triggerPrint();
+    }
+  };
+
   const downloadResume = () => {
     // Guarantee exactly ONE full-scale .papertoprint sheet prints: on builder
     // routes the live PagePreview copy is .no-print, so jump to the clean
-    // view_form sheet first and trigger the print dialog once it mounts.
+    // view_form sheet first and surface the Garud tip once it mounts — the
+    // confirmed window.print() then always targets the clean sheet.
     if (!isViewForm) {
       toast.info('Opening the printable resume sheet…')
       navigate('/create_resume/view_form')
-      setTimeout(triggerPrint, 500)
+      setTimeout(showGarudPrintTip, 500)
       return
     }
-    triggerPrint()
+    showGarudPrintTip()
+  };
+
+  // /view_form top bar — send the freshly exported resume straight back to
+  // the auditor for a Karman score re-check against the JD.
+  const reAuditInKarman = () => {
+    toast.info('Upload your newly saved PDF to verify your updated Karman score!')
+    navigate('/karman-o-meter')
   };
 
   const completeFormValidation = async () => {
@@ -446,14 +491,16 @@ const CreateResume = () => {
           if (item && typeof item === 'object') {
 
             if (key === 'education') {
+              // Mirrors Education.jsx field rules: studyboard is OPTIONAL (bachelors
+              // degrees have no board), and endDate/cgpa are only required while the
+              // entry is NOT marked isCurrent (the effect stores "Present" + skips CGPA).
               const isOrgBlank = !item.organisation || (typeof item.organisation === 'string' && !item.organisation.trim());
               const isstDBlank = !item.startDate || (typeof item.startDate === 'string' && !item.startDate.trim());
-              const isStudyBoardBlank = !item.studyboard || (typeof item.studyboard === 'string' && !item.studyboard.trim());
               const isDegreeBlank = !item.degree || (typeof item.degree === 'string' && !item.degree.trim());
-              const isendDateBlank = !item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim());
-              const iscgpaBlank = !item.cgpa || (typeof item.cgpa === 'string' && !item.cgpa.trim());
+              const isEndDateRequiredAndBlank = !item.isCurrent && item.endDate !== 'Present' && (!item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim()));
+              const isCgpaRequiredAndBlank = !item.isCurrent && (!item.cgpa || (typeof item.cgpa === 'string' && !item.cgpa.trim()));
 
-              if (isOrgBlank || isstDBlank || isStudyBoardBlank || isDegreeBlank || isendDateBlank || iscgpaBlank) {
+              if (isOrgBlank || isstDBlank || isDegreeBlank || isEndDateRequiredAndBlank || isCgpaRequiredAndBlank) {
                 brokenPages.add(dataKeyToPageName[key]);
               }
             }
@@ -463,7 +510,8 @@ const CreateResume = () => {
               const isStartDateBlank = !item.startDate || (typeof item.startDate === 'string' && !item.startDate.trim());
               const isJobStateBlank = !item.jobstate || (typeof item.jobstate === 'string' && !item.jobstate.trim());
               const isEmployerBlank = !item.employer || (typeof item.employer === 'string' && !item.employer.trim());
-              const isEndDateBlank = !item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim());
+              // endDate is optional while the entry is marked isCurrent ("Present" is auto-stored)
+              const isEndDateBlank = !item.isCurrent && item.endDate !== 'Present' && (!item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim()));
               const isJobCityBlank = !item.jobcity || (typeof item.jobcity === 'string' && !item.jobcity.trim());
               const isJobDescBlank = !item.jobdescription || (typeof item.jobdescription === 'string' && !item.jobdescription.trim());
 
@@ -475,7 +523,8 @@ const CreateResume = () => {
             if (key === 'projects') {
               const isProjTitleBlank = !item.projecttitle || (typeof item.projecttitle === 'string' && !item.projecttitle.trim());
               const isStartDateBlank = !item.startDate || (typeof item.startDate === 'string' && !item.startDate.trim());
-              const isEndDateBlank = !item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim());
+              // endDate is optional while the project is marked isCurrent ("Present" is auto-stored)
+              const isEndDateBlank = !item.isCurrent && item.endDate !== 'Present' && (!item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim()));
               const isProjDescBlank = !item.projectdescription || (typeof item.projectdescription === 'string' && !item.projectdescription.trim());
               const isSkillStackEmpty = !item.skillstack || item.skillstack.length === 0;
 
@@ -496,7 +545,8 @@ const CreateResume = () => {
               const isPositionBlank = !item.position || (typeof item.position === 'string' && !item.position.trim());
               const isStartDateBlank = !item.startDate || (typeof item.startDate === 'string' && !item.startDate.trim());
               const isOrganisationBlank = !item.organisation || (typeof item.organisation === 'string' && !item.organisation.trim());
-              const isEndDateBlank = !item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim());
+              // endDate is optional while the entry is marked isCurrent ("Present" is auto-stored)
+              const isEndDateBlank = !item.isCurrent && item.endDate !== 'Present' && (!item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim()));
               const isPosDescBlank = !item.posdescription || (typeof item.posdescription === 'string' && !item.posdescription.trim());
 
               if (isPositionBlank || isStartDateBlank || isOrganisationBlank || isEndDateBlank || isPosDescBlank) {
@@ -563,7 +613,11 @@ const CreateResume = () => {
           gradient leaks below the fold — only the inner form body and the
           inner preview paper scroll. create-resume-shell keeps the A4 print
           reset in src/index.css intact. */}
-      <div className="create-resume-shell w-full box-border min-h-screen lg:min-h-0 lg:h-[calc(100vh-5rem)] lg:overflow-hidden flex flex-col items-center bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]">
+      {/* On /view_form the shell switches to a natural document-scroll mode
+          (min-h-screen + overflow-y-auto, no viewport lock) so the A4 sheet
+          is never clipped top/bottom; all builder routes keep the original
+          viewport-locked 50/50 workspace classes untouched. */}
+      <div className={"create-resume-shell w-full box-border min-h-screen flex flex-col items-center bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364] " + (isViewForm ? 'overflow-y-auto' : 'lg:min-h-0 lg:h-[calc(100vh-5rem)] lg:overflow-hidden')}>
         {showSuggestedBanner && (
           <div className={"animate-share-menu no-print w-[92%] mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-amber-100 " + (bannerClosing ? 'opacity-0 scale-95 transition-all duration-150 ease-out' : '')}>
             <span className="font-[Braah_One] text-sm md:text-base">💡 Skills suggested by Karman-o-meter — add these to your resume:</span>
@@ -580,10 +634,36 @@ const CreateResume = () => {
             </button>
           </div>
         )}
-        {/* /view_form header bar — template switcher above the full resume */}
+        {/* /view_form Top Action Bar — back to the editor (left), template
+            switcher (center), primary PDF export (right). no-print keeps it
+            out of the 194mm vector export. */}
         {isViewForm && (
-          <div className="no-print mb-3">
+          <div className="no-print w-full max-w-[820px] mx-auto px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/create_resume/personal_details')}
+              className="rounded-full border border-white/20 bg-white/5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
+            >
+              ← Edit Form Data
+            </button>
             <TemplateSwitcher />
+            {/* Right cluster: secondary re-audit action + primary PDF export */}
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={reAuditInKarman}
+                className="rounded-full border border-white/20 bg-white/5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
+              >
+                🎯 Re-Audit in Karman-o-meter
+              </button>
+              <button
+                type="button"
+                onClick={downloadResume}
+                className="rounded-full border border-teal-400/50 bg-teal-500/25 px-4 py-1.5 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white"
+              >
+                Save PDF ↓
+              </button>
+            </div>
           </div>
         )}
         {/* Balanced 50/50 viewport-locked workspace: the 7-step FormEntry

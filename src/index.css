@@ -159,7 +159,7 @@
 ------------------------------------------------------------------ */
 @page {
   size: A4 portrait;
-  margin: 8mm;
+  margin: 10mm;
 }
 
 @media print {
@@ -245,10 +245,15 @@
   }
 
   /* CreateResume content row (FormEntry + PagePreview flex row): flatten to
-     a plain block so no flex width compression reaches the resume sheet. */
+     a plain block so no flex width compression reaches the resume sheet.
+     Padding/max-width are zeroed too — leftover px-4/sm:px-6/max-w-[1600px]
+     made Chromium's print engine shrink-to-fit a miniaturized sheet. */
   .resume-content-row {
     display: block !important;
     width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
     gap: 0 !important;
     height: auto !important;
     min-height: 0 !important;
@@ -258,23 +263,36 @@
     scale: 1 !important;
   }
 
-  /* The resume sheet itself — locked to exact A4 printable dimensions
-     (210mm - 2*8mm page margins = 194mm wide; 297mm - 2*8mm = 281mm tall)
-     so every cqw container-query unit inside resolves against full paper
-     scale instead of a collapsed/narrow on-screen container. All text stays
-     real, selectable vector type for ATS/OCR parsing. */
+  /* The /view_form centered A4 column wrapper (FormEntry.jsx): its on-screen
+     max-w-[794px]/my-4/px-2 constraints must vanish in print, or the @page
+     content box + full-width sheet below would still be inset & auto-scaled. */
+  .view-form-a4-wrap {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  /* The resume sheet itself — fills the @page content box (210mm − 2×10mm
+     margins = 190mm wide; 297mm − 2×10mm = 277mm tall) at width:100%, so
+     Chromium defaults to 100% scale automatically with zero shrink-to-fit
+     triggers. The 2mm padding is hairline bleed protection; every cqw
+     container-query unit inside still resolves at full container scale.
+     All text stays real, selectable vector type for ATS/OCR parsing. */
   .papertoprint {
     container-type: inline-size !important;
-    width: 194mm !important;
-    min-width: 194mm !important;
-    max-width: 194mm !important;
-    min-height: 281mm !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 277mm !important;
     height: auto !important;
-    margin: 0 auto !important;
-    padding: 6mm !important;
+    margin: 0 !important;
+    padding: 2mm !important;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;
+    border-radius: 0 !important;
     overflow: visible !important;
     zoom: 1 !important;
     -webkit-print-color-adjust: exact !important;
@@ -334,4 +352,43 @@
 
 .animate-ai-glow {
   animation: aiGlow 2.4s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------
+   Phase 5 — Multi-template typography scoping for the printable resume
+   sheet. Page.jsx stamps data-template="classic|modern|minimal" on
+   .papertoprint from DataContext.selectedTemplate.
+
+   The legacy font-family utilities baked into the section block
+   components (font-[Lora], font-[Ibarra_Real_Nova], font-[EB_Garamond])
+   are remapped per template so each design speaks with one consistent,
+   genuinely distinct voice:
+     • classic → all-serif EB Garamond (Alexander J. Chen style)
+     • modern  → Inter geometric sans (Sarah K. Martinez style)
+     • minimal → Inter body sans under an editorial serif name
+   Selector specificity (0,3,0) beats the single-class Tailwind
+   utilities, so no section component edits are needed for body blocks.
+   @container cqw sizing and the 194mm A4 @media print vector export
+   (with inherited print-color-adjust: exact) stay fully intact — the
+   teal accent bar/underline of Modern Teal print crisply.
+------------------------------------------------------------------ */
+.papertoprint[data-template="classic"] {
+  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+}
+
+.papertoprint[data-template="modern"],
+.papertoprint[data-template="minimal"] {
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.papertoprint[data-template="classic"] :is(.font-\[Lora\], .font-\[Ibarra_Real_Nova\]) {
+  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+}
+
+.papertoprint[data-template="modern"] :is(.font-\[Lora\], .font-\[Ibarra_Real_Nova\], .font-\[EB_Garamond\]) {
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.papertoprint[data-template="minimal"] :is(.font-\[Lora\], .font-\[Ibarra_Real_Nova\], .font-\[EB_Garamond\]) {
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }

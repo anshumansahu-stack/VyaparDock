@@ -8,10 +8,10 @@ const Separator = () => {
   const template = selectedTemplate || 'classic'
   const borderCls =
     template === 'modern'
-      ? 'border-b-2 border-[#0f2942]'          // crisp slate rule under sans headings
+      ? 'border-b border-slate-200'             // subtle light-gray rule (the teal accent underline lives in TitleField)
       : template === 'minimal'
-        ? 'border-b border-slate-400'           // lightweight 1px muted gray rule
-        : 'border-b-2 border-black'             // classic solid black divider
+        ? 'border-b border-slate-300'           // thin 1px muted gray rule
+        : 'border-b-[1.5px] border-black'       // classic crisp 1.5px solid black divider
   return (
     <div className={`w-full ${borderCls} ${isPrinting?'mt-3':''}`}>
 

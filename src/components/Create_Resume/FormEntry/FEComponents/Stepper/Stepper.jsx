@@ -14,7 +14,7 @@ const Stepper = () => {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const { methods, onSubmit, currentIndex, setCurrentIndex, FORM_STEPS, handleResetAllData, handleResetCurrentPage, downloadResume, completeFormValidation } = useContext(DataContext)
+  const { methods, onSubmit, liveData, currentIndex, setCurrentIndex, FORM_STEPS, handleResetAllData, handleResetCurrentPage, downloadResume, completeFormValidation } = useContext(DataContext)
 
   const currentPath = location.pathname.split('/').pop()
 
@@ -105,6 +105,12 @@ const Stepper = () => {
       return;
     }
 
+    // Silently back up progress to localStorage before stepping: useBlocker no
+    // longer intercepts internal builder navigation, so the cache must stay fresh.
+    if (methods.formState.isDirty) {
+      localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
+    }
+
     if (!isSecondLastStep && currentIndex + 1 < FORM_STEPS.length - 1) {
       navigate(`/create_resume/${FORM_STEPS[currentIndex + 1]}`)
     }
@@ -114,6 +120,10 @@ const Stepper = () => {
     if (isLastStep) return;
 
     if (!isFirstStep) {
+      // Silently back up progress to localStorage before stepping (see handleNext).
+      if (methods.formState.isDirty) {
+        localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
+      }
       navigate(`/create_resume/${FORM_STEPS[currentIndex - 1]}`)
     }
   }
@@ -186,7 +196,7 @@ const Stepper = () => {
           title: 'font-[Freeman] !text-[43px]',
           htmlContainer: 'font-[Braah_One]'
         },
-        html: `Please fix errors on these pages: ${formValid.join(', ')}.`,
+        html: `Please complete all required fields on: ${formValid.join(', ')}.`,
         confirmButtonText: `
     <b>⟵ Edit Form</b>
   `,

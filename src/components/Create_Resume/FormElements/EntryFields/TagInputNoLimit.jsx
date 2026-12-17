@@ -86,38 +86,42 @@ const TagInputNoLimit = (props) => {
         }
 
         return (
-          <div className={`w-full min-h-12.5 border border-solid p-2 rounded-md flex flex-nowrap overflow-x-auto no-scrollbar gap-2 items-center transition-colors duration-200 ${props.className || ""} ${!shouldShowError ? 'border-white bg-white/10' : 'border-red-600 bg-red-400/10'
-            }`}>
+          // Full-width column wrapper: the horizontal chip row stays scrollable on
+          // its own line while FormError renders cleanly BELOW the tag box.
+          <div className="w-full flex flex-col gap-1">
+            <div className={`w-full min-h-12.5 border border-solid p-2 rounded-md flex flex-nowrap overflow-x-auto no-scrollbar gap-2 items-center transition-colors duration-200 ${props.className || ""} ${!shouldShowError ? 'border-white bg-white/10' : 'border-red-600 bg-red-400/10'
+              }`}>
 
-            {tags.map((tag, tagIndex) => (
-              <span
-                key={tagIndex}
-                className="flex items-center gap-1.5 bg-transparent border border-solid border-white/20 text-white shrink-0 font-[Braah_One] text-md px-2.5 py-1 rounded-md transition-colors hover:bg-white/10"
-                title={tag}
-              >
-                <span className="max-w-[7ch] truncate block">
-                  {tag}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => removeTag(tag)}
-                  className="text-red-400 font-bold hover:text-red-300 text-xl focus:outline-none cursor-pointer shrink-0 ml-0.5"
+              {tags.map((tag, tagIndex) => (
+                <span
+                  key={tagIndex}
+                  className="flex items-center gap-1.5 bg-transparent border border-solid border-white/20 text-white shrink-0 font-[Braah_One] text-md px-2.5 py-1 rounded-md transition-colors hover:bg-white/10"
+                  title={tag}
                 >
-                  ×
-                </button>
-              </span>
-            ))}
+                  <span className="max-w-[7ch] truncate block">
+                    {tag}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeTag(tag)}
+                    className="text-red-400 font-bold hover:text-red-300 text-xl focus:outline-none cursor-pointer shrink-0 ml-0.5"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
 
-            <input
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              onBlur={handleBlur}
-              placeholder={tags.length === 0 ? props.placeholder : "Add more..."}
-              className="flex-1 bg-transparent text-white p-1 outline-none border-none placeholder:text-gray-400 min-w-30 shrink-0"
-            />
+              <input
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                onBlur={handleBlur}
+                placeholder={tags.length === 0 ? props.placeholder : "Add more..."}
+                className="flex-1 bg-transparent text-white p-1 outline-none border-none placeholder:text-gray-400 min-w-30 shrink-0"
+              />
+            </div>
             {shouldShowError && <FormError name={props.item} errors={props.methods.formState.errors} />}
           </div>
         );

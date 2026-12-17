@@ -69,7 +69,7 @@ const AchievementsAndCertifications = () => {
       })}
 
       <AddNewButton
-        title='Add New Tech Stack →'
+        title='Add New Achievement →'
         onClick={
           (e) => {
             e.preventDefault()

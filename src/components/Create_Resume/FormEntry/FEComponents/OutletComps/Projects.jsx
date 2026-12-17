@@ -15,7 +15,6 @@ import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import TagInput from '../../../FormElements/EntryFields/TagInput'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
-import TextEntryContainer from '../../../FormElements/Containers/TextEntryContainer'
 import GarudFieldButton from '../GarudFieldButton'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
@@ -29,10 +28,10 @@ const Projects = () => {
     })
 
     // Whats a nested state and why it happened here?
-    // state updation: when i checked the box, useEffect set the enddate value to present.
+    // state updation: when i checked the box, useEffect set the endDate value to present.
     // after that as the value changes, methods.watch() creates a new array reference of the same because some data was changed.
     // useEffect runs again to evaluate the entire card layout.
-    // This process keeps going on again and again that disabling the enddate is not achieved. 
+    // This process keeps going on again and again that disabling the endDate is not achieved. 
     // useWatch() hook fixes the same.
 
     const watchAllProjects = useWatch({ // handling nested states
@@ -103,7 +102,10 @@ const Projects = () => {
 
                 return ( // Main form logic
                     <ObjectContainer key={field.id}>
-                        <TextEntryContainer>
+                        {/* Single-column slate glass card: every project field flows in one
+                            logical top-to-bottom order inside a single FormDiv — the legacy
+                            split left/right FormDiv columns are gone. */}
+                        <FormDiv>
                             <FormSubDiv>
                                 <FormLabel label="Project Title:"></FormLabel>
                                 <TextEntry
@@ -122,48 +124,44 @@ const Projects = () => {
                                     }}
                                 ></TextEntry>
                             </FormSubDiv>
-                            <FormDiv>
-                                <FormSubDiv>
-                                    <FormLabel label="Start Date:"></FormLabel>
-                                    <DateEntry
-                                        item={`projects.${index}.startDate`}
-                                        placeholder='dd-mm-yyyy'
-                                        register={methods.register}
-                                        formState={methods.formState}
-                                        control={methods.control}
-                                        validation={{
-                                            required: "Start date is required",
-                                            validate: (val) => new Date(val) <= new Date() || "Date cannot be in future"
-                                        }}
-                                    ></DateEntry>
-                                </FormSubDiv>
-
-                                <FormSubDiv className='flex-col'>
-                                    <IsCurrentCheckerButton item={`projects.${index}.isCurrent`} register={methods.register} value='I am Currently working on this project' />
-
-                                    <FormSubDiv>
-                                        <FormLabel label="End Date:" ></FormLabel>
-                                        <DateEntry
-                                            item={`projects.${index}.endDate`}
-                                            placeholder='dd-mm-yyyy'
-                                            register={methods.register}
-                                            disabled={isCurrentJob}
-                                            formState={methods.formState}
-                                            control={methods.control}
-                                            validation={{
-                                                required: !isCurrentJob ? "End date is required" : false,
-                                                validate: (value) => {
-                                                    if (isCurrentJob || value === "Present" || !value) return true;
-                                                    const start = methods.getValues(`experiences.${index}.startDate`);
-                                                    if (!start) return true;
-                                                    return new Date(value) > new Date(start) || "Must be after start date";
-                                                }
-                                            }}
-                                        />
-                                    </FormSubDiv>
-                                </FormSubDiv>
-                            </FormDiv>
-                        </TextEntryContainer>
+                            <FormSubDiv>
+                                <FormLabel label="Start Date:"></FormLabel>
+                                <DateEntry
+                                    item={`projects.${index}.startDate`}
+                                    placeholder='dd-mm-yyyy'
+                                    register={methods.register}
+                                    formState={methods.formState}
+                                    control={methods.control}
+                                    validation={{
+                                        required: "Start date is required",
+                                        validate: (val) => new Date(val) <= new Date() || "Date cannot be in future"
+                                    }}
+                                ></DateEntry>
+                            </FormSubDiv>
+                            <FormSubDiv>
+                                <IsCurrentCheckerButton item={`projects.${index}.isCurrent`} register={methods.register} value='I am Currently working on this project' />
+                            </FormSubDiv>
+                            <FormSubDiv>
+                                <FormLabel label="End Date:" ></FormLabel>
+                                <DateEntry
+                                    item={`projects.${index}.endDate`}
+                                    placeholder='dd-mm-yyyy'
+                                    register={methods.register}
+                                    disabled={isCurrentJob}
+                                    formState={methods.formState}
+                                    control={methods.control}
+                                    validation={{
+                                        required: !isCurrentJob ? "End date is required" : false,
+                                        validate: (value) => {
+                                            if (isCurrentJob || value === "Present" || !value) return true;
+                                            const start = methods.getValues(`experiences.${index}.startDate`);
+                                            if (!start) return true;
+                                            return new Date(value) > new Date(start) || "Must be after start date";
+                                        }
+                                    }}
+                                />
+                            </FormSubDiv>
+                        </FormDiv>
 
                         <DescriptionContainer>
                             <div className='flex w-full flex-wrap items-center gap-3'>
@@ -178,8 +176,8 @@ const Projects = () => {
                             <TextAreaEntry
                                 item={`projects.${index}.projectdescription`}
                                 placeholder='Describe your project in 1-2 lines...'
+                                childclassName='h-30'
                                 register={methods.register}
-                                className='h-30'
                                 formState={methods.formState}
                                 control={methods.control}
                                 validation={{
@@ -202,7 +200,7 @@ const Projects = () => {
                         {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />}
                     </ObjectContainer>
                 ); // Clean return closure
-            })}
+            })} {/* Clean loop closure (No loose parenthesis or dangling braces) */}
 
             <AddNewButton
                 title='Add New Project →'
@@ -216,8 +214,8 @@ const Projects = () => {
                             projectdescription: undefined,
                             skillstack: []
                         })
-                    }}
-            ></AddNewButton>
+                    }
+                }></AddNewButton>
         </MainForm>
     )
 }

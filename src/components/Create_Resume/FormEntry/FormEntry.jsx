@@ -22,8 +22,28 @@ const FormEntry = () => {
   const isLastIndex=location.pathname.endsWith('/view_form')
   const { liveData } = useContext(DataContext) || {}
   const verifyCount = countVerifyTokens(liveData)
+
+  // /view_form — pure document viewer mode: no LiveScore, no Stepper, no dark
+  // glass chrome. The centered 794px A4 column hands <Page /> (mounted via
+  // <Outlet /> from the view_form route) full control of its paper styling,
+  // while the no-print Top Action Bar in CreateResume.jsx owns the
+  // Edit / Template / Save PDF actions. The form-shell + form-body class
+  // names are kept so the @media print flattening rules in src/index.css
+  // still apply to the exported sheet.
+  if (isLastIndex) {
+    return (
+      <div className="form-shell w-full flex flex-col items-center">
+        <div className="view-form-a4-wrap w-full max-w-[794px] mx-auto my-4 px-2 sm:px-0">
+          <div className="form-body w-full">
+            <Outlet/>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className={"form-shell w-full lg:w-1/2 h-full min-h-0 flex flex-col overflow-hidden bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-2xl shadow-2xl p-5 " + (isLastIndex? 'lg:w-full!':'')}>
+    <div className="form-shell w-full lg:w-1/2 h-full min-h-0 flex flex-col overflow-hidden bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-2xl shadow-2xl p-5 ">
         <LiveScore></LiveScore>
         {/* Compact amber [VERIFY] counter pill — pinned under LiveScore so
             unverified Garud additions are spotted while stepping through. */}

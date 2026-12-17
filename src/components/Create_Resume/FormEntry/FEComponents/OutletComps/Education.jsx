@@ -16,7 +16,6 @@ import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurr
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
 import SuggestionEntry from '../../../FormElements/TextFields/SuggestionText'
 import FormSubSubDiv from '../../../FormElements/Containers/FormSubSubDiv'
-import TextEntryContainer from '../../../FormElements/Containers/TextEntryContainer'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -106,147 +105,142 @@ const Education = () => {
 
         return ( // Main form logic
           <ObjectContainer key={field.id}>
-            <TextEntryContainer>
-              <FormDiv>
-                <FormSubDiv>
-                  <FormLabel label="Organisation:"></FormLabel>
-                  <TextEntry
-                    key={`${field.id}-organisation`}
-                    item={`education.${index}.organisation`}
-                    placeholder='Enter Organisation'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "School or University name is required",
-                      minLength: { value: 2, message: "Must be at least 2 characters" },
-                      maxLength: { value: 100, message: "Must be under 100 characters" },
-                      pattern: {
-                        value: /^[\p{L}0-9\s.,'&/()-]+$/u,
-                        message: "Contains invalid characters"
-                      }
-                    }}
-                  ></TextEntry>
-                </FormSubDiv>
-                <FormSubDiv>
-                  <FormLabel label="Start Date:"></FormLabel>
-                  <DateEntry
-                    key={`${field.id}-startDate`}
-                    item={`education.${index}.startDate`}
-                    placeholder='dd-mm-yyyy'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "Start date is required",
-                      validate: (value) => {
-                        if (!value) return true;
-                        const selectedDate = new Date(value);
-                        const today = new Date();
-                        return selectedDate < today || "Start date cannot be in the future";
-                      }
-                    }}
-                  ></DateEntry>
-                </FormSubDiv>
-                <FormSubDiv>
-                  <FormSubSubDiv>
-                    <FormLabel label="Board:" ></FormLabel>
-                    <SuggestionEntry text='(Mention State if State Board)' />
-                  </FormSubSubDiv>
-                  <TextEntry
-                    key={`${field.id}-studyboard`}
-                    item={`education.${index}.studyboard`}
-                    placeholder='e.g., CBSE'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      maxLength: { value: 60, message: "Must be under 60 characters" },
-                      pattern: {
-                        value: /^[\p{L}0-9\s.,'-]+$/u,
-                        message: "Only letters, numbers, and basic punctuation allowed"
-                      }
-                    }}// Allowed optional because bachelors degree wont need a board. numbers allowed because some regional affiliation codes do have numbers.
-                  ></TextEntry>
-                </FormSubDiv>
-              </FormDiv>
+            {/* Single-column slate glass card: every education field flows in one
+                logical top-to-bottom order inside a single FormDiv — the legacy
+                split left/right FormDiv columns are gone. */}
+            <FormDiv>
+              <FormSubDiv>
+                <FormLabel label="Organisation:"></FormLabel>
+                <TextEntry
+                  key={`${field.id}-organisation`}
+                  item={`education.${index}.organisation`}
+                  placeholder='Enter Organisation'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "School or University name is required",
+                    minLength: { value: 2, message: "Must be at least 2 characters" },
+                    maxLength: { value: 100, message: "Must be under 100 characters" },
+                    pattern: {
+                      value: /^[\p{L}0-9\s.,'&/()-]+$/u,
+                      message: "Contains invalid characters"
+                    }
+                  }}
+                ></TextEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="Degree:"></FormLabel>
+                <TextEntry
+                  key={`${field.id}-degree`}
+                  item={`education.${index}.degree`}
+                  placeholder='eg., 10th,Bachelors'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "Degree qualification type is required",
+                    maxLength: { value: 60, message: "Must be under 60 characters" },
+                    pattern: {
+                      value: /^[\p{L}0-9\s.,'()-]+$/u,
+                      message: "Only letters, numbers, and basic punctuation allowed"
+                    }
+                  }}//10th", "B.Tech (Hons)", "M.Sc. Data Science" values like these are accepted.
+                ></TextEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormSubSubDiv>
+                  <FormLabel label="Board:" ></FormLabel>
+                  <SuggestionEntry text='(Mention State if State Board)' />
+                </FormSubSubDiv>
+                <TextEntry
+                  key={`${field.id}-studyboard`}
+                  item={`education.${index}.studyboard`}
+                  placeholder='e.g., CBSE'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    maxLength: { value: 60, message: "Must be under 60 characters" },
+                    pattern: {
+                      value: /^[\p{L}0-9\s.,'-]+$/u,
+                      message: "Only letters, numbers, and basic punctuation allowed"
+                    }
+                  }}// Allowed optional because bachelors degree wont need a board. numbers allowed because some regional affiliation codes do have numbers.
+                ></TextEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="Start Date:"></FormLabel>
+                <DateEntry
+                  key={`${field.id}-startDate`}
+                  item={`education.${index}.startDate`}
+                  placeholder='dd-mm-yyyy'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "Start date is required",
+                    validate: (value) => {
+                      if (!value) return true;
+                      const selectedDate = new Date(value);
+                      const today = new Date();
+                      return selectedDate < today || "Start date cannot be in the future";
+                    }
+                  }}
+                ></DateEntry>
+              </FormSubDiv>
+              <FormSubDiv>
+                <IsCurrentCheckerButton item={`education.${index}.isCurrent`} register={methods.register} />
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormLabel label="End Date:" ></FormLabel>
+                <DateEntry
+                  key={`${field.id}-endDate`}
+                  item={`education.${index}.endDate`}
+                  placeholder='dd-mm-yyyy'
+                  register={methods.register}
+                  disabled={isCurrentJob}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: "End date/Present selection is required",
+                    validate: (value) => {
+                      if (value === "Present") return true;
+                      if (!value) return true;
 
-              <FormDiv>
-                <FormSubDiv>
-                  <FormLabel label="Degree:"></FormLabel>
-                  <TextEntry
-                    key={`${field.id}-degree`}
-                    item={`education.${index}.degree`}
-                    placeholder='eg., 10th,Bachelors'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: "Degree qualification type is required",
-                      maxLength: { value: 60, message: "Must be under 60 characters" },
-                      pattern: {
-                        value: /^[\p{L}0-9\s.,'()-]+$/u,
-                        message: "Only letters, numbers, and basic punctuation allowed"
-                      }
-                    }}//10th", "B.Tech (Hons)", "M.Sc. Data Science" values like these are accepted.
-                  ></TextEntry>
-                </FormSubDiv>
+                      const startDateVal = methods.getValues(`education.${index}.startDate`);
+                      if (!startDateVal) return true;
 
-                <FormSubDiv>
-                  <IsCurrentCheckerButton item={`education.${index}.isCurrent`} register={methods.register} />
+                      const start = new Date(startDateVal);
+                      const end = new Date(value);
+                      return end > start || "End date must be after the start date";
+                    }
+                  }}
+                />
+              </FormSubDiv>
+              <FormSubDiv>
+                <FormSubSubDiv>
+                  <FormLabel label="CGPA:" ></FormLabel>
+                  <SuggestionEntry text='(Percentage/9.5)=CGPA' />
+                </FormSubSubDiv>
+                <TextEntry
+                  key={`${field.id}-cgpa`}
+                  item={`education.${index}.cgpa`}
+                  placeholder='eg.,7.65'
+                  register={methods.register}
+                  formState={methods.formState}
+                  control={methods.control}
+                  validation={{
+                    required: !isCurrentJob ? "CGPA/Marks metric input is required" : false,
 
-                  <FormSubDiv>
-                    <FormLabel label="End Date:" ></FormLabel>
-                    <DateEntry
-                      key={`${field.id}-endDate`}
-                      item={`education.${index}.endDate`}
-                      placeholder='dd-mm-yyyy'
-                      register={methods.register}
-                      disabled={isCurrentJob}
-                      formState={methods.formState}
-                      control={methods.control}
-                      validation={{
-                        required: "End date/Present selection is required",
-                        validate: (value) => {
-                          if (value === "Present") return true;
-                          if (!value) return true;
-
-                          const startDateVal = methods.getValues(`education.${index}.startDate`);
-                          if (!startDateVal) return true;
-
-                          const start = new Date(startDateVal);
-                          const end = new Date(value);
-                          return end > start || "End date must be after the start date";
-                        }
-                      }}
-                    />
-                  </FormSubDiv>
-                </FormSubDiv>
-
-                <FormSubDiv>
-                  <FormSubSubDiv>
-                    <FormLabel label="CGPA:" ></FormLabel>
-                    <SuggestionEntry text='(Percentage/9.5)=CGPA' />
-                  </FormSubSubDiv>
-                  <TextEntry
-                    key={`${field.id}-cgpa`}
-                    item={`education.${index}.cgpa`}
-                    placeholder='eg.,7.65'
-                    register={methods.register}
-                    formState={methods.formState}
-                    control={methods.control}
-                    validation={{
-                      required: !isCurrentJob ? "CGPA/Marks metric input is required" : false,
-
-                      pattern: !isCurrentJob ? {
-                        value: /^[0-9](\.[0-9]{1,2})?$|^10(\.0{1,2})?$/,
-                        message: "Invalid evaluation range (0.00 - 10.00)"
-                      } : undefined
-                    }}
-                  ></TextEntry>
-                </FormSubDiv>
-              </FormDiv>
-            </TextEntryContainer>
+                    pattern: !isCurrentJob ? {
+                      value: /^[0-9](\.[0-9]{1,2})?$|^10(\.0{1,2})?$/,
+                      message: "Invalid evaluation range (0.00 - 10.00)"
+                    } : undefined
+                  }}
+                ></TextEntry>
+              </FormSubDiv>
+            </FormDiv>
 
             {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />}
           </ObjectContainer>
@@ -270,7 +264,7 @@ const Education = () => {
               edudescription: undefined
             });
           }}></AddNewButton>
-      {/* The above onclick will add to the experience section in particular. For any other form the fields will be different. So it needs to be as an attribute passed as props and not at the object level. */}
+      {/* The above onclick will add to the experience section in particular. For any other form the fields will be different. So it needs to be as a props attribute passed as props and not at the object level. */}
     </MainForm>
   )
 }
