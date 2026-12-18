@@ -22,6 +22,8 @@ export const AUTH_GOOGLE_ENDPOINT = `${apiBaseUrl}/api/auth/google`;
 export const AUTH_ME_ENDPOINT = `${apiBaseUrl}/api/auth/me`;
 export const AUTH_LOGOUT_ENDPOINT = `${apiBaseUrl}/api/auth/logout`;
 export const VAULT_ENDPOINT = `${apiBaseUrl}/api/vault`;
+// Subphase 2C - Garud smart project ingestion (README / proof-of-work analysis).
+export const PROJECT_INGEST_ENDPOINT = `${apiBaseUrl}/api/vault/projects/ingest`;
 
 const config = {
   apiBaseUrl,

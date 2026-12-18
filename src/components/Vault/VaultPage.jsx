@@ -10,12 +10,13 @@
 // successfully" badge. Skill tags are edited as comma-separated strings and
 // sanitized with the frontend canonical rules (tagUtils.js) before the PUT.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
 import { useAuth } from '../Auth/AuthContext'
 import { completionColor } from '../Auth/completionColor'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
 import { VAULT_SEED_STORAGE_FLAG, buildDummyVaultPayload } from './vaultDummySeed'
+import ProjectIngestPanel from './ProjectIngestPanel'
 
 // The exact 13-key create_resume personalDetails schema (labels mirror the
 // builder's PersonalDetails step).
@@ -126,6 +127,18 @@ const ENTRY_SECTIONS = [
   },
 ]
 
+// Sections whose entries carry BOTH isCurrent + endDate — the v1
+// create_resume invariant (Projects.jsx / Education.jsx / experiences / POR)
+// binds them: current ⇒ endDate "Present" (input locked), unchecking resets
+// a "Present" endDate back to "" so a real date can be picked.
+// (technicalSkills and achievements carry neither field.)
+const CURRENT_END_DATE_SECTIONS = new Set([
+  'education',
+  'experiences',
+  'projects',
+  'responsibilities',
+])
+
 // --- Draft conversion -------------------------------------------------------
 // Vault items store skill tags as ARRAYS; the editor edits them as one
 // comma-separated string and re-sanitizes on save with the frontend canonical
@@ -175,7 +188,10 @@ const draftToVault = (draft) => ({
 const inputClasses =
   'w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 transition-colors focus:border-indigo-300/60 focus:outline-none'
 
-const FieldControl = ({ field, value, onChange }) => {
+// `disabled` cleanly locks a field (the v1 invariant locks a current entry's
+// endDate to "Present") — dimmed + not-allowed cursor, value preserved and
+// still submitted with the entry.
+const FieldControl = ({ field, value, onChange, disabled = false }) => {
   if (field.type === 'checkbox') {
     return (
       <label className='flex items-center gap-2 text-xs text-white/70 sm:mt-5'>
@@ -198,7 +214,8 @@ const FieldControl = ({ field, value, onChange }) => {
           value={value ?? ''}
           placeholder={field.placeholder}
           onChange={(event) => onChange(event.target.value)}
-          className={`${inputClasses} resize-y`}
+          disabled={disabled}
+          className={`${inputClasses} resize-y ${disabled ? 'cursor-not-allowed text-white/35' : ''}`}
         />
       </label>
     )
@@ -211,7 +228,8 @@ const FieldControl = ({ field, value, onChange }) => {
         value={value ?? ''}
         placeholder={field.placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className={inputClasses}
+        disabled={disabled}
+        className={disabled ? `${inputClasses} cursor-not-allowed text-white/35` : inputClasses}
       />
     </label>
   )
@@ -295,6 +313,26 @@ const VaultPage = () => {
     }
   }, [updateVault])
 
+  // Subphase 2C — existingSkills context for the ingestion panels: every vault
+  // technical-skill tag + every project skillstack tag. The backend dedupes
+  // suggested skills against this list, so Garud never re-suggests owned skills.
+  const existingSkillPool = useMemo(() => {
+    const pool = []
+    for (const group of draft.technicalSkills || []) {
+      for (const tag of String(group.skillList || '').split(',')) {
+        const trimmed = tag.trim()
+        if (trimmed) pool.push(trimmed)
+      }
+    }
+    for (const proj of draft.projects || []) {
+      for (const tag of String(proj.skillstack || '').split(',')) {
+        const trimmed = tag.trim()
+        if (trimmed) pool.push(trimmed)
+      }
+    }
+    return pool
+  }, [draft])
+
   const toggleSection = (key) => {
     setOpenSections((prev) => {
       const next = new Set(prev)
@@ -311,12 +349,39 @@ const VaultPage = () => {
     }))
   }
 
+  // The single shared entry-write handler (the FieldControl grid AND the
+  // ProjectIngestPanel both route through here). Subphase 2C — enforces the
+  // v1 create_resume isCurrent ↔ endDate invariant for the four sections that
+  // carry both fields:
+  //   • checking "current" snaps endDate to "Present" — and because the input
+  //     is disabled while current, "Present" is the only value it can hold
+  //     (the builder's Projects.jsx watch effect does exactly this);
+  //   • unchecking clears a "Present" endDate back to "" so the user can pick
+  //     a real date (v1: the effect resets "Present" → ""; any other endDate
+  //     value is untouched).
+  // A hand-typed "Present" on an unlocked entry is left as typed (free-text
+  // editor agency — the backend stores dates as entered and accepts it).
   const setEntryField = (section, index, key, value) => {
     setDraft((prev) => ({
       ...prev,
-      [section]: prev[section].map((item, i) =>
-        i === index ? { ...item, [key]: value } : item,
-      ),
+      [section]: prev[section].map((item, i) => {
+        if (i !== index) return item
+        const next = { ...item, [key]: value }
+        if (
+          CURRENT_END_DATE_SECTIONS.has(section) &&
+          (key === 'isCurrent' || key === 'endDate')
+        ) {
+          if (key === 'isCurrent') {
+            next.endDate =
+              value === true
+                ? 'Present'
+                : next.endDate === 'Present'
+                  ? ''
+                  : next.endDate
+          }
+        }
+        return next
+      }),
     }))
   }
 
@@ -493,12 +558,21 @@ const VaultPage = () => {
                           key={field.key}
                           field={field}
                           value={item[field.key]}
+                          // v1 invariant: a current entry's endDate locks to "Present"
+                          disabled={field.key === 'endDate' && Boolean(item.isCurrent)}
                           onChange={(value) =>
                             setEntryField(section.key, index, field.key, value)
                           }
                         />
                       ))}
                     </div>
+                    {section.key === 'projects' && (
+                      <ProjectIngestPanel
+                        project={item}
+                        existingSkills={existingSkillPool}
+                        onChange={(key, value) => setEntryField(section.key, index, key, value)}
+                      />
+                    )}
                   </div>
                 ))}
                 <button
