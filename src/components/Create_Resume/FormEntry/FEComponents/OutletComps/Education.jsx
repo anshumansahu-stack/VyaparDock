@@ -50,7 +50,10 @@ const Education = () => {
 
       if (exp?.isCurrent) { //isCurrent is the item boolean for the checkbox
         if (methods.getValues(`education.${index}.endDate`) !== "Present") { //Avoiding infinite render loops, when its anything other than Present basically.
-          methods.clearErrors(`projects.${index}.endDate`); // Clear any residual errors
+          // "Present" selected — immediately clear ANY active validation error
+          // on THIS entry's own end-date field (was wrongly targeting
+          // projects.N.endDate) and bypass the end-date comparison check.
+          methods.clearErrors(`education.${index}.endDate`);
           methods.setValue(`education.${index}.endDate`, "Present");
         }
       } else {

@@ -2,6 +2,7 @@ import React, { useContext, useEffect } from 'react'
 import Swal from 'sweetalert2'
 import { useNavigate, useLocation } from 'react-router'
 import { DataContext } from '../../../DataContext'
+import { collectPendingGarudEntries } from '../aiDraftUtils'
 import NextButton from './Buttons/NextButton'
 import PrevButton from './Buttons/PrevButton'
 import SubmitButton from './Buttons/SubmitButton'
@@ -131,6 +132,27 @@ const Stepper = () => {
   const handleFinalSubmit = async (formData) => {
 
     if (event) event.preventDefault();
+
+    // Garud validation gate — block final submission while ANY Garud AI
+    // generated entry is still 'pending' (explicit pending/accepted/rejected
+    // statuses; review them in the 🦅 Garud popover or via Approve & Finalize).
+    const pendingGarudEntries = collectPendingGarudEntries(methods.getValues());
+    if (pendingGarudEntries.length > 0) {
+      await Swal.fire({
+        icon: 'warning',
+        title: '<strong>🦅 Garud review pending</strong>',
+        color: 'white',
+        customClass: {
+          popup: 'bg-moonwalker',
+          title: 'font-[Freeman] !text-[43px]',
+          htmlContainer: 'font-[Braah_One]'
+        },
+        html: `${pendingGarudEntries.length} Garud-generated entr${pendingGarudEntries.length === 1 ? 'y is' : 'ies are'} still <b>pending review</b>.<br/>Submission is blocked until every entry is explicitly <b>accepted</b> or <b>rejected</b>.<br/><br/>Open the 🦅 <b>Garud — The VyaparBot</b> popover to review them, or use <b>✓ Approve &amp; Finalize</b> to accept all.`,
+        confirmButtonText: `<b>Got it!</b>`,
+        confirmButtonColor: '#e11d48',
+      });
+      return;
+    }
 
     const fieldsToValidate = getFieldsForStep(FORM_STEPS[currentIndex])
 

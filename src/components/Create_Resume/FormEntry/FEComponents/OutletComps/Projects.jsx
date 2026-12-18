@@ -153,8 +153,11 @@ const Projects = () => {
                                     validation={{
                                         required: !isCurrentJob ? "End date is required" : false,
                                         validate: (value) => {
+                                            // "Present"/isCurrent bypasses the end-date comparison entirely.
                                             if (isCurrentJob || value === "Present" || !value) return true;
-                                            const start = methods.getValues(`experiences.${index}.startDate`);
+                                            // Compare against THIS project's own start date (was
+                                            // wrongly reading experiences.${index}.startDate).
+                                            const start = methods.getValues(`projects.${index}.startDate`);
                                             if (!start) return true;
                                             return new Date(value) > new Date(start) || "Must be after start date";
                                         }

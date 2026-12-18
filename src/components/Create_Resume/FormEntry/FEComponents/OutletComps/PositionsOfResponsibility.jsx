@@ -51,7 +51,10 @@ const PositionsOfResponsibility = () => {
 
             if (exp?.isCurrent) { //isCurrent is the item boolean for the checkbox
                 if (methods.getValues(`responsibilities.${index}.endDate`) !== "Present") { //Avoiding infinite render loops, when its anything other than Present basically.
-                    methods.clearErrors(`projects.${index}.endDate`); // Clear any residual errors
+                    // "Present" selected — immediately clear ANY active validation error
+                    // on THIS entry's own end-date field (was wrongly targeting
+                    // projects.N.endDate) and bypass the end-date comparison check.
+                    methods.clearErrors(`responsibilities.${index}.endDate`);
                     methods.setValue(`responsibilities.${index}.endDate`, "Present");
                 }
             } else {

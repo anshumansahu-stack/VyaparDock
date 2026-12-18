@@ -13,6 +13,8 @@ import {
   normalizeSuggestedSkillGroups,
   loadPendingSkillGroups,
   persistPendingSkillGroups,
+  applyTagSanitization,
+  collectPendingGarudEntries,
 } from './FormEntry/FEComponents/aiDraftUtils'
 import { API_BASE_URL } from '../../config'
 import { serializeResumeToText } from './utils/serializeResume'
@@ -172,7 +174,11 @@ const CreateResume = () => {
       }
       const saved = localStorage.getItem('vyapardock_resume_cache')
       const parsedData = saved ? JSON.parse(saved) : {}
-      if (!checkObjectEmpty(parsedData)) { //not empty
+      // Sanitize + capitalize any EXISTING skill tags (project skillstack &
+      // technicalskills skillList) against the tag validation regex — invalid
+      // or compound tags are split into valid smaller tags and deduplicated.
+      const sanitizedData = applyTagSanitization(parsedData)
+      if (!checkObjectEmpty(sanitizedData)) { //not empty
         const loadConfirmation = await Swal.fire({
           title: "<strong>Hey, Ive got somethin!</strong>",
           text: "Load Previous Resume progress save?",
@@ -193,7 +199,7 @@ const CreateResume = () => {
         })
         if (loadConfirmation.isConfirmed) {
           toast.success("Progress restored successfully.");
-          return parsedData
+          return sanitizedData
         }
         if (loadConfirmation.dismiss === Swal.DismissReason.cancel) { // **
           const confirmClear = await Swal.fire({
@@ -216,9 +222,9 @@ const CreateResume = () => {
             handleResetAllData()
             return {}
           }
-          return parsedData
+          return sanitizedData
         }
-        return parsedData // If clicked outside the box/ pressed esc
+        return sanitizedData // If clicked outside the box/ pressed esc
       }
       return {} // debug
     } catch (e) {
@@ -467,6 +473,27 @@ const CreateResume = () => {
   };
 
   const downloadResume = () => {
+    // Garud validation gate — block the PDF export while ANY Garud AI
+    // generated entry is still 'pending' (explicit pending/accepted/rejected
+    // statuses; review them in the 🦅 Garud popover or via Approve & Finalize).
+    const pendingGarudEntries = collectPendingGarudEntries(methods.getValues());
+    if (pendingGarudEntries.length > 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: '<strong>🦅 Garud review pending</strong>',
+        color: 'white',
+        customClass: {
+          popup: 'bg-moonwalker',
+          title: 'font-[Freeman] !text-[43px]',
+          htmlContainer: 'font-[Braah_One]'
+        },
+        html: `${pendingGarudEntries.length} Garud-generated entr${pendingGarudEntries.length === 1 ? 'y is' : 'ies are'} still <b>pending review</b>.<br/>Export is blocked until every entry is explicitly <b>accepted</b> or <b>rejected</b>.<br/><br/>Open the 🦅 <b>Garud — The VyaparBot</b> popover to review them, or use <b>✓ Approve &amp; Finalize</b> to accept all.`,
+        confirmButtonText: `<b>Got it!</b>`,
+        confirmButtonColor: '#e11d48',
+      });
+      return;
+    }
+
     // Guarantee exactly ONE full-scale .papertoprint sheet prints: on builder
     // routes the live PagePreview copy is .no-print, so jump to the clean
     // view_form sheet first and surface the Garud tip once it mounts — the

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Controller } from 'react-hook-form'
 import FormError from '../FormAuxiliaries/FormError'
 import { toast } from 'react-toastify'
+import { capitalizeTag, isValidTag, sanitizeSkillTagList } from '../../utils/tagUtils'
 
 const TagInput = (props) => {
   const [inputValue, setInputValue] = useState('')
@@ -22,9 +23,9 @@ const TagInput = (props) => {
         const hasGlobalErrors = props.methods.formState?.errors && Object.keys(props.methods.formState.errors).length > 0;
         const shouldShowError = !!fieldError && (isTouched || props.methods.formState?.isSubmitting || hasGlobalErrors);
 
-        const isValidTag = (tag) => {
-          return tag.length <= 25 && /^[\p{L}0-9\s+#./-]+$/u.test(tag)
-        }
+        // isValidTag now comes from the shared tagUtils module (max 25 chars,
+        // letters/numbers/basic symbols regex) — the single source of truth
+        // also used by the sanitizer and the AI-draft normalizer.
 
         const removeTag = (tagToRemove) => {
           const updatedTags = tags.filter(tag => tag !== tagToRemove);
@@ -32,7 +33,9 @@ const TagInput = (props) => {
         }
 
         const processInput=()=>{
-          const cleanValue = inputValue.trim().replace(/,$/, '')
+          // Every tag always starts with an uppercase first letter while
+          // internal camelCase/acronyms are preserved ("fastAPI" -> "FastAPI").
+          const cleanValue = capitalizeTag(inputValue.trim().replace(/,$/, ''))
 
             if (cleanValue) {
               if (tags.length >= 5) {
@@ -47,7 +50,8 @@ const TagInput = (props) => {
                 return
               }
 
-              if (!tags.includes(cleanValue)) {
+              // Case-insensitive dedupe so "FastAPI" and "fastapi" never collide.
+              if (!tags.some(tag => tag.toLowerCase() === cleanValue.toLowerCase())) {
                 // Updates your parent context and localStorage backup synchronously
                 field.onChange([...tags, cleanValue]);
               }
@@ -81,15 +85,25 @@ const TagInput = (props) => {
               toast.info("Maximum of 5 top skills allowed per project to optimize resume layout density.")
               break
             }
-            if (!isValidTag(tag)) {
+            // Pasted chunks are sanitized against the tag validation regex:
+            // compound/invalid strings ("python, java", "react&redux") are
+            // split into valid smaller tags, capitalized and deduplicated.
+            const validParts = sanitizeSkillTagList(tag)
+            if (validParts.length === 0) {
               if (!invalidalert) {
                 toast.error("Some invalid skills are not pasted due to maximum character cap or the tag was invalid or empty.");
                 invalidalert = true;
               }
               continue
             }
-            if (!currentTags.includes(tag)) {
-              currentTags.push(tag)
+            for (const part of validParts) {
+              if (currentTags.length >= 5) {
+                toast.info("Maximum of 5 top skills allowed per project to optimize resume layout density.")
+                break
+              }
+              if (!currentTags.some(existing => existing.toLowerCase() === part.toLowerCase())) {
+                currentTags.push(part)
+              }
             }
           }
           field.onChange(currentTags)

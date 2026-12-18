@@ -9,11 +9,17 @@ import {
   normalizeAiDraft,
   normalizeSuggestedSkillGroups,
   stripVerifyMarkers,
+  collectPendingGarudEntries,
+  acceptAllGarudEntries,
+  applyTagSanitization,
 } from './aiDraftUtils'
 
+// NOTE: the "Integrate missing JD keywords" quick chip was deliberately
+// REMOVED — missing keywords/skills must be added by the user MANUALLY. Garud
+// never creates, modifies or auto-inserts skills from missing keywords (the
+// backend also enforces this deterministically in step6_resumeGenerator.py).
 const QUICK_REFINEMENT_CHIPS = [
   'Quantify impact with metrics',
-  'Integrate missing JD keywords',
   'Make bullets sharper & concise',
 ]
 
@@ -85,7 +91,14 @@ const AICopilotBar = ({
   // Live form snapshot — the parent CreateResume subscribes via its own
   // methods.watch() (liveData), so this re-evaluates on every keystroke and
   // [VERIFY] detection stays live without a local subscription.
-  const verifyCount = countVerifyTokens(methods.watch())
+  const liveValues = methods.watch()
+  const verifyCount = countVerifyTokens(liveValues)
+
+  // Garud entry review gate — every AI generated entry carries an explicit
+  // aiStatus ('pending' | 'accepted' | 'rejected'); submission & export stay
+  // blocked (Stepper.handleFinalSubmit / CreateResume.downloadResume) until
+  // zero entries are pending. The list below powers the review section.
+  const pendingEntries = collectPendingGarudEntries(liveValues)
 
   // Staged suggested-skill review pool (backend suggested_skill_groups) —
   // semantically categorized, amber-highlighted, and NEVER on the CV until
@@ -95,10 +108,36 @@ const AICopilotBar = ({
 
   // Dynamic review gate: the amber notification ping on the 🦅 orb and the
   // warning banner stay lit ONLY while unreviewed items exist — staged skill
-  // suggestions or any [VERIFY] marker remaining in the live form. Once
-  // everything is accepted/dismissed and the CV is clean, Garud silences its
-  // ping automatically and shows the subtle "✓ All suggestions reviewed" status.
-  const hasPendingReviews = pendingCount > 0 || verifyCount > 0
+  // suggestions, any [VERIFY] marker remaining in the live form, or any Garud
+  // entry still pending review. Once everything is accepted/dismissed and the
+  // CV is clean, Garud silences its ping automatically and shows the subtle
+  // "✓ All suggestions reviewed" status.
+  const hasPendingReviews = pendingCount > 0 || verifyCount > 0 || pendingEntries.length > 0
+
+  // ---- Garud entry review handlers (explicit accept/reject per entry) ----
+  const acceptGarudEntry = (section, index) => {
+    methods.setValue(`${section}.${index}.aiStatus`, 'accepted', { shouldDirty: true })
+    persistDraft(methods.getValues())
+    toast.success('Garud entry accepted 🦅')
+  }
+
+  // Rejecting an entry removes it from the form entirely (it never reaches
+  // the CV, the serialized re-audit text or the exported PDF).
+  const rejectGarudEntry = (section, index) => {
+    const current = methods.getValues()
+    const list = Array.isArray(current[section]) ? [...current[section]] : []
+    list.splice(index, 1)
+    methods.setValue(section, list, { shouldDirty: true })
+    persistDraft(methods.getValues())
+    toast.info('Garud entry rejected & removed.')
+  }
+
+  const acceptAllGarud = () => {
+    const finalized = acceptAllGarudEntries(methods.getValues())
+    methods.reset(finalized, { keepIsSubmitted: false })
+    persistDraft(finalized)
+    toast.success('All Garud entries accepted 🦅')
+  }
 
   const updatePending = (nextGroups) => {
     if (typeof setPendingSkillGroups === 'function') setPendingSkillGroups(nextGroups)
@@ -205,7 +244,9 @@ const AICopilotBar = ({
       if (!response.ok) {
         throw new Error(data?.detail || data?.error || 'AI refinement failed')
       }
-      const newDraft = normalizeAiDraft(data?.draft ?? data)
+      // Carry existing aiStatus review decisions ('accepted'/'rejected') over
+      // by section+index so refinement turns never reset reviewed entries.
+      const newDraft = normalizeAiDraft(data?.draft ?? data, methods.getValues())
       // Push the current form snapshot onto the version stack, then swap in
       // the refined draft and persist it.
       const snapshot = methods.getValues()
@@ -251,11 +292,14 @@ const AICopilotBar = ({
     toast.info('Reverted to the previous draft version.')
   }
 
-  // Approval gate — strip every [VERIFY] / (VERIFY) marker, persist the clean
-  // CV, deactivate the studio, collapse the popover and jump to the final
-  // view/print page.
+  // Approval gate — explicit user approval: every still-pending Garud entry
+  // is marked 'accepted' (clearing the submission/export gate), every
+  // [VERIFY] / (VERIFY) marker is stripped, all existing skill tags are
+  // sanitized + capitalized, the clean CV is persisted, the studio is
+  // deactivated, the popover collapses and the final view/print page opens.
   const handleApprove = () => {
-    const cleanedValues = stripVerifyMarkers(methods.getValues())
+    const acceptedValues = acceptAllGarudEntries(methods.getValues())
+    const cleanedValues = applyTagSanitization(stripVerifyMarkers(acceptedValues))
     methods.reset(cleanedValues)
     persistDraft(cleanedValues)
     try {
@@ -357,6 +401,65 @@ const AICopilotBar = ({
           ) : (
             <div className='rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 md:text-[13px]'>
               ✓ All suggestions reviewed — your CV is clean and ready to export.
+            </div>
+          )}
+
+          {/* ---- Garud Entry Review — explicit pending/accepted/rejected gate ----
+               Submission (Stepper) & PDF export (CreateResume.downloadResume)
+               stay blocked until zero entries are 'pending'. ✓ Accept marks the
+               entry 'accepted'; ✕ Reject removes it from the CV entirely. */}
+          {pendingEntries.length > 0 && (
+            <div className='rounded-xl border border-teal-400/40 bg-teal-500/10 p-3'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <span className='text-[11px] font-bold uppercase tracking-widest text-teal-200'>
+                  🦅 Garud Entry Review — {pendingEntries.length} pending
+                </span>
+                <button
+                  type='button'
+                  onClick={acceptAllGarud}
+                  className='rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-emerald-500/35'
+                >
+                  ✓ Accept All
+                </button>
+              </div>
+              <div className='mt-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto no-scrollbar'>
+                {pendingEntries.map((entry) => (
+                  <div
+                    key={`${entry.section}-${entry.index}`}
+                    className='flex items-center justify-between gap-2 rounded-lg border border-teal-400/25 bg-slate-950/40 px-2.5 py-1.5'
+                  >
+                    <span className='min-w-0 flex-1'>
+                      <span className='block truncate text-[12px] font-semibold text-teal-100' title={entry.title}>
+                        {entry.title}
+                      </span>
+                      <span className='block text-[10px] uppercase tracking-wider text-white/45'>
+                        {entry.sectionLabel} · entry {entry.index + 1}
+                      </span>
+                    </span>
+                    <span className='flex shrink-0 items-center gap-1.5'>
+                      <button
+                        type='button'
+                        onClick={() => acceptGarudEntry(entry.section, entry.index)}
+                        aria-label={`Accept ${entry.title}`}
+                        className='rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200 transition-all duration-200 ease-out hover:bg-emerald-500/35'
+                      >
+                        ✓ Accept
+                      </button>
+                      <button
+                        type='button'
+                        onClick={() => rejectGarudEntry(entry.section, entry.index)}
+                        aria-label={`Reject ${entry.title}`}
+                        className='rounded-full border border-rose-400/50 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-200 transition-all duration-200 ease-out hover:bg-rose-500/30'
+                      >
+                        ✕ Reject
+                      </button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className='mt-2 text-[10px] font-semibold text-teal-100/70'>
+                Submission &amp; export stay blocked until zero entries are pending.
+              </p>
             </div>
           )}
 

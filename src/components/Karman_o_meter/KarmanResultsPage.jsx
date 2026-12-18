@@ -316,6 +316,15 @@ const KarmanResultsPage = () => {
             </div>
             {hasMissing ? (
               <>
+                {/* Manual-only guardrail reminder — Garud/AI must NEVER create,
+                    modify or auto-insert skills from missing keywords; the user
+                    adds them by hand (the backend also enforces this
+                    deterministically in step6_resumeGenerator.py). */}
+                <div className='rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-100 md:text-[13px]'>
+                  ✋ <span className='font-bold'>Manual-only:</span> missing keywords &amp; skills
+                  must be added to your resume <span className='font-bold'>manually</span> — Garud
+                  will never auto-insert them into your CV.
+                </div>
                 {missing_skills.length > 0 && (
                   <PillSection title='Missing Skills' items={missing_skills} variant='missingSkill' />
                 )}

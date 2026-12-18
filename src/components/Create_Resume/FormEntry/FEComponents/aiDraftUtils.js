@@ -9,6 +9,54 @@
 // without a guard, so skillList must always be an array).
 // ---------------------------------------------------------------------------
 
+// Explicit .js extension keeps this module valid plain-ESM (Node-testable)
+// while remaining fully compatible with the Vite resolver.
+import { capitalizeTag, sanitizeSkillTagList } from '../../utils/tagUtils.js'
+
+// Explicit review statuses enforced on every Garud AI generated entry. The
+// builder blocks final submission & PDF export while ANY entry is still
+// 'pending' — the user must ✓ Accept or ✕ Reject each one (see the Garud
+// popover review section in AICopilotBar.jsx and the gates in Stepper.jsx /
+// CreateResume.downloadResume).
+export const AI_ENTRY_STATUSES = ['pending', 'accepted', 'rejected']
+
+// Sections whose array entries carry an `aiStatus` review flag.
+export const GARUD_REVIEW_SECTIONS = [
+  {
+    key: 'education',
+    label: 'Education',
+    titleOf: (item) => item.organisation || item.degree || 'Education entry',
+  },
+  {
+    key: 'experiences',
+    label: 'Professional Experience',
+    titleOf: (item) => item.jobtitle || item.employer || 'Experience entry',
+  },
+  {
+    key: 'projects',
+    label: 'Projects',
+    titleOf: (item) => item.projecttitle || 'Project entry',
+  },
+  {
+    key: 'responsibilities',
+    label: 'Positions of Responsibility',
+    titleOf: (item) => item.position || item.organisation || 'Responsibility entry',
+  },
+  {
+    key: 'achievementsandcertifications',
+    label: 'Achievements & Certifications',
+    titleOf: (item) => item.achtitle || 'Achievement entry',
+  },
+]
+
+// Local-date ISO string (YYYY-MM-DD) used for Garud default dates.
+export const todayISO = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10)
+}
+
 // The 13 scalar (string) root keys of the resume form.
 export const RESUME_STRING_KEYS = [
   'firstname',
@@ -51,56 +99,100 @@ const asStringArray = (value) => {
   return []
 }
 
-// endDate is the literal string "Present" when the isCurrent checkbox is on.
-const endDateFor = (item) => (asBool(item.isCurrent) ? 'Present' : asString(item.endDate))
+// Garud default-date rule: when the AI returns a null/empty date, a sensible
+// default is auto-filled — the current date for a missing start (or single)
+// date, or the literal "Present" when the entry is marked current.
+const startDateFor = (item) => asString(item.startDate) || todayISO()
+
+// endDate is the literal string "Present" when the isCurrent checkbox is on;
+// a missing end date otherwise defaults to the current date.
+const endDateFor = (item) => {
+  if (asBool(item.isCurrent)) return 'Present'
+  return asString(item.endDate) || todayISO()
+}
+
+// Resolves the explicit review status of a Garud generated entry: the status
+// carried by the raw draft item wins, then the matching entry of the previous
+// live form values (so refinements/undos never reset reviewed entries), and
+// brand-new entries always start 'pending'.
+const aiStatusFor = (item, previousItem) => {
+  const fromRaw = typeof item?.aiStatus === 'string' ? item.aiStatus.toLowerCase() : ''
+  if (AI_ENTRY_STATUSES.includes(fromRaw)) return fromRaw
+  const fromPrev =
+    typeof previousItem?.aiStatus === 'string' ? previousItem.aiStatus.toLowerCase() : ''
+  if (AI_ENTRY_STATUSES.includes(fromPrev)) return fromPrev
+  return 'pending'
+}
 
 // Normalizes a backend AI draft into the exact 19-key form schema:
 // 13 string keys + education, experiences, projects, technicalskills,
 // responsibilities, achievementsandcertifications (all valid arrays, with
 // non-empty skillList arrays guaranteed for technicalskills).
-export const normalizeAiDraft = (draft) => {
+//
+// Additionally:
+// - every entry of the five review sections carries an explicit `aiStatus`
+//   ('pending' | 'accepted' | 'rejected');
+// - null/empty dates are auto-filled with defaults (see startDateFor /
+//   endDateFor);
+// - all skill tags are sanitized against the tag validation regex, split into
+//   valid smaller tags when compound/invalid, capitalized and deduplicated.
+//
+// `previousValues` (optional) is the latest live form state — used to carry
+// existing aiStatus review decisions across refinement turns by section+index.
+export const normalizeAiDraft = (draft, previousValues = {}) => {
   const src = draft && typeof draft === 'object' ? draft : {}
+  const prev = previousValues && typeof previousValues === 'object' ? previousValues : {}
+  const prevOf = (key, index) => {
+    const list = Array.isArray(prev[key]) ? prev[key] : []
+    const item = list[index]
+    return item && typeof item === 'object' ? item : {}
+  }
   const clean = {}
 
   RESUME_STRING_KEYS.forEach((key) => {
     clean[key] = asString(src[key])
   })
 
-  clean.education = asArray(src.education).map((item = {}) => ({
+  clean.education = asArray(src.education).map((item = {}, index) => ({
     organisation: asString(item.organisation),
-    startDate: asString(item.startDate),
+    startDate: startDateFor(item),
     endDate: endDateFor(item),
     degree: asString(item.degree),
     studyboard: asString(item.studyboard),
     cgpa: asString(item.cgpa),
     isCurrent: asBool(item.isCurrent),
     edudescription: asString(item.edudescription),
+    aiStatus: aiStatusFor(item, prevOf('education', index)),
   }))
 
-  clean.experiences = asArray(src.experiences).map((item = {}) => ({
+  clean.experiences = asArray(src.experiences).map((item = {}, index) => ({
     jobtitle: asString(item.jobtitle),
-    startDate: asString(item.startDate),
+    startDate: startDateFor(item),
     jobstate: asString(item.jobstate),
     employer: asString(item.employer),
     endDate: endDateFor(item),
     jobcity: asString(item.jobcity),
     jobdescription: asString(item.jobdescription),
     isCurrent: asBool(item.isCurrent),
+    aiStatus: aiStatusFor(item, prevOf('experiences', index)),
   }))
 
-  clean.projects = asArray(src.projects).map((item = {}) => ({
+  clean.projects = asArray(src.projects).map((item = {}, index) => ({
     projecttitle: asString(item.projecttitle),
-    startDate: asString(item.startDate),
+    startDate: startDateFor(item),
     endDate: endDateFor(item),
     projectdescription: asString(item.projectdescription),
-    skillstack: asStringArray(item.skillstack),
+    // Existing invalid/compound tags are split into valid smaller tags,
+    // capitalized and deduplicated against the tag validation regex.
+    skillstack: sanitizeSkillTagList(asStringArray(item.skillstack)),
     isCurrent: asBool(item.isCurrent),
+    aiStatus: aiStatusFor(item, prevOf('projects', index)),
   }))
 
   clean.technicalskills = asArray(src.technicalskills)
     .map((item = {}) => ({
       category: asString(item.category),
-      skillList: asStringArray(item.skillList),
+      skillList: sanitizeSkillTagList(asStringArray(item.skillList)),
     }))
     // Guarantee non-empty skillList arrays (crash-safety + validation) and
     // drop any legacy "Suggested Skills [VERIFY]" quarantine category — the
@@ -109,23 +201,89 @@ export const normalizeAiDraft = (draft) => {
     .filter((item) => item.skillList.length > 0)
     .filter((item) => !/verify/i.test(item.category))
 
-  clean.responsibilities = asArray(src.responsibilities).map((item = {}) => ({
+  clean.responsibilities = asArray(src.responsibilities).map((item = {}, index) => ({
     position: asString(item.position),
-    startDate: asString(item.startDate),
+    startDate: startDateFor(item),
     organisation: asString(item.organisation),
     endDate: endDateFor(item),
     posdescription: asString(item.posdescription),
     isCurrent: asBool(item.isCurrent),
+    aiStatus: aiStatusFor(item, prevOf('responsibilities', index)),
   }))
 
   clean.achievementsandcertifications = asArray(src.achievementsandcertifications).map(
-    (item = {}) => ({
+    (item = {}, index) => ({
       achtitle: asString(item.achtitle),
       achdesc: asString(item.achdesc),
+      aiStatus: aiStatusFor(item, prevOf('achievementsandcertifications', index)),
     })
   )
 
   return clean
+}
+
+// ---------------------------------------------------------------------------
+// Garud entry review gate (explicit pending/accepted/rejected statuses)
+// ---------------------------------------------------------------------------
+
+// Collects every Garud generated entry that is still 'pending' across the
+// five review sections — used by the submission gate (Stepper.handleFinalSubmit),
+// the export gate (CreateResume.downloadResume) and the Garud popover review UI.
+export const collectPendingGarudEntries = (values) => {
+  const data = values && typeof values === 'object' ? values : {}
+  const pending = []
+  GARUD_REVIEW_SECTIONS.forEach(({ key, label, titleOf }) => {
+    const list = Array.isArray(data[key]) ? data[key] : []
+    list.forEach((item, index) => {
+      if (item && typeof item === 'object' && item.aiStatus === 'pending') {
+        pending.push({ section: key, sectionLabel: label, index, title: titleOf(item) || label })
+      }
+    })
+  })
+  return pending
+}
+
+export const countPendingGarudEntries = (values) => collectPendingGarudEntries(values).length
+
+// Returns a NEW values object where every Garud entry carrying an `aiStatus`
+// is marked 'accepted' (used by the explicit "Approve & Finalize" gate).
+export const acceptAllGarudEntries = (values) => {
+  const data = values && typeof values === 'object' ? values : {}
+  const result = { ...data }
+  GARUD_REVIEW_SECTIONS.forEach(({ key }) => {
+    const list = Array.isArray(data[key]) ? data[key] : []
+    result[key] = list.map((item) =>
+      item && typeof item === 'object' && AI_ENTRY_STATUSES.includes(item.aiStatus)
+        ? { ...item, aiStatus: 'accepted' }
+        : item
+    )
+  })
+  return result
+}
+
+// Sanitizes + capitalizes every EXISTING skill tag in a live values object
+// (project `skillstack` and technicalskills `skillList`) against the tag
+// validation regex — splitting invalid/compound tags into valid smaller tags
+// and deduplicating. Returns a NEW values object; everything else is passed
+// through untouched. Applied on cache hydration and at Approve & Finalize.
+export const applyTagSanitization = (values) => {
+  const data = values && typeof values === 'object' ? values : {}
+  const result = { ...data }
+  if (Array.isArray(data.projects)) {
+    result.projects = data.projects.map((item) =>
+      item && typeof item === 'object'
+        ? { ...item, skillstack: sanitizeSkillTagList(asStringArray(item.skillstack)) }
+        : item
+    )
+  }
+  if (Array.isArray(data.technicalskills)) {
+    result.technicalskills = data.technicalskills.map((item) =>
+      item && typeof item === 'object'
+        ? { ...item, skillList: sanitizeSkillTagList(asStringArray(item.skillList)) }
+        : item
+    )
+  }
+  return result
 }
 
 // Recursively strips [VERIFY] / (VERIFY) markers from every string field and
@@ -246,7 +404,9 @@ export const mergeSkillsIntoTechnicalSkills = (technicalSkills, category, skills
   const additions = []
   const incoming = Array.isArray(skills) ? skills : [skills]
   incoming.forEach((raw) => {
-    const skill = typeof raw === 'string' ? raw.trim() : ''
+    // Accepted skills always land capitalized (first letter uppercase while
+    // internal camelCase/acronyms are preserved, e.g. "fastAPI" -> "FastAPI").
+    const skill = capitalizeTag(typeof raw === 'string' ? raw.trim() : '')
     if (!skill || takenLower.has(skill.toLowerCase())) return
     takenLower.add(skill.toLowerCase())
     additions.push(skill)

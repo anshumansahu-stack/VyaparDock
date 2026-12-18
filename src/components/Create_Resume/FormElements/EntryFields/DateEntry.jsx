@@ -53,9 +53,13 @@ const DateEntry = (props) => {
         const shouldShowError = !!fieldError && (isTouched || hasGlobalErrors);
 
         return (
-          <div className={'w-full flex flex-col ' + (props.className || "")}>
+          // date-field-wrap / date-field-input hook the CSS-enhanced calendar
+          // styling in src/index.css (custom wrapper focus/hover states,
+          // color-scheme alignment and a styled ::-webkit-calendar-picker-indicator).
+          // Both selectors are class-scoped, so nothing leaks globally.
+          <div className={'date-field-wrap w-full flex flex-col ' + (props.className || "")}>
             <input
-              className={`border-solid border h-8 w-full rounded-md p-2 text-white disabled:text-white/30 disabled:bg-transparent disabled:cursor-not-allowed disabled:placeholder:text-white/30
+              className={`date-field-input border-solid border h-8 w-full rounded-md p-2 text-white disabled:text-white/30 disabled:bg-transparent disabled:cursor-not-allowed disabled:placeholder:text-white/30
                 ${!shouldShowError
                   ? 'border-white bg-white/10 placeholder:text-gray-400'
                   : 'border-red-600 bg-red-400/10 placeholder:text-red-400 ring-1 ring-red-600'

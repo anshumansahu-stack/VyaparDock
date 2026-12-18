@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Controller } from 'react-hook-form'
 import FormError from '../FormAuxiliaries/FormError'
 import { toast } from 'react-toastify'
+import { capitalizeTag, isValidTag, sanitizeSkillTagList } from '../../utils/tagUtils'
 
 const TagInputNoLimit = (props) => {
   const [inputValue, setInputValue] = useState('')
@@ -22,9 +23,9 @@ const TagInputNoLimit = (props) => {
         const shouldShowError = !!fieldError && (isTouched || props.methods.formState?.isSubmitting || hasGlobalErrors);
 
 
-        const isValidTag = (tag) => {
-          return tag.length <= 25 && /^[\p{L}0-9\s+#./-]+$/u.test(tag)
-        } // Tag length should be less than 25 and should have the shown regex config.
+        // isValidTag now comes from the shared tagUtils module (max 25 chars,
+        // letters/numbers/basic symbols regex) — the single source of truth
+        // also used by the sanitizer and the AI-draft normalizer.
 
         const removeTag = (tagToRemove) => {
           const updatedTags = tags.filter(tag => tag !== tagToRemove);
@@ -32,7 +33,9 @@ const TagInputNoLimit = (props) => {
         }
 
         const processInput=()=>{
-          const cleanValue = inputValue.trim().replace(/,$/, '')
+          // Every tag always starts with an uppercase first letter while
+          // internal camelCase/acronyms are preserved ("fastAPI" -> "FastAPI").
+          const cleanValue = capitalizeTag(inputValue.trim().replace(/,$/, ''))
 
             if (cleanValue) { //Empty tags are auto filtered
 
@@ -42,7 +45,8 @@ const TagInputNoLimit = (props) => {
                 return
               }
 
-              if (!tags.includes(cleanValue)) {
+              // Case-insensitive dedupe so "FastAPI" and "fastapi" never collide.
+              if (!tags.some(tag => tag.toLowerCase() === cleanValue.toLowerCase())) {
                 field.onChange([...tags, cleanValue]);
               }
             }
@@ -70,15 +74,21 @@ const TagInputNoLimit = (props) => {
 
           let currentTags = [...tags]
           for (const tag of pastedTags) {
-            if (!isValidTag(tag)) {
+            // Pasted chunks are sanitized against the tag validation regex:
+            // compound/invalid strings are split into valid smaller tags,
+            // capitalized and deduplicated.
+            const validParts = sanitizeSkillTagList(tag)
+            if (validParts.length === 0) {
               if (!invalidalert) {
                 toast.error("Some invalid skills are not pasted due to maximum character cap or the tag was invalid or empty.")
                 invalidalert = true
               }
               continue
             }
-            if (!currentTags.includes(tag)) {
-              currentTags.push(tag)
+            for (const part of validParts) {
+              if (!currentTags.some(existing => existing.toLowerCase() === part.toLowerCase())) {
+                currentTags.push(part)
+              }
             }
           }
           field.onChange(currentTags)
