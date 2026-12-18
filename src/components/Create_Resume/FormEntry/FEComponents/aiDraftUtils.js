@@ -329,6 +329,15 @@ export const countVerifyTokens = (node) => {
 
 export const PENDING_SKILLS_STORAGE_KEY = 'vyapardock_pending_skills'
 
+// One-time consumed handoff flag set by KarmanResultsPage whenever the user
+// navigates to /create-resume DIRECTLY from the Karman-o-Meter (both
+// "Enhance using Garud" and "Edit Manually in Builder"). CreateResume reads
+// AND removes it exactly once per mount in its render-phase karmanEntryRef
+// init (before both the RHF default-values resolver and the load-gate
+// effect run), so the Path-A entry experience (Garud toast + auto-open
+// popover) can never re-trigger on a page refresh or back-navigation.
+export const KARMAN_HANDOFF_STORAGE_KEY = 'vyapardock_karman_handoff'
+
 // Fallback semantic category matching the backend's _DEFAULT_SKILL_CATEGORY.
 const DEFAULT_SKILL_CATEGORY = 'Tools & Platforms'
 

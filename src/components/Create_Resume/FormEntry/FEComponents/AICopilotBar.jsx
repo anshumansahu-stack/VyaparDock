@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
+import Swal from 'sweetalert2'
 import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../../../config'
 import { readStoredResults } from '../../../Karman_o_meter/ROMContext'
 import {
@@ -13,14 +14,28 @@ import {
   acceptAllGarudEntries,
   applyTagSanitization,
 } from './aiDraftUtils'
+import { sanitizeSkillTagList, capitalizeTag } from '../../utils/tagUtils'
 
 // NOTE: the "Integrate missing JD keywords" quick chip was deliberately
 // REMOVED — missing keywords/skills must be added by the user MANUALLY. Garud
 // never creates, modifies or auto-inserts skills from missing keywords (the
 // backend also enforces this deterministically in step6_resumeGenerator.py).
+// Each chip carries its own full refinement instruction (the label is what
+// the user sees; the instruction is what gets sent to /generate-resume-draft).
 const QUICK_REFINEMENT_CHIPS = [
-  'Quantify impact with metrics',
-  'Make bullets sharper & concise',
+  {
+    label: 'Quantify impact with metrics',
+    instruction: 'Quantify impact with metrics',
+  },
+  {
+    label: 'Make bullets sharper & concise',
+    instruction: 'Make bullets sharper & concise',
+  },
+  {
+    label: 'Elaborate & Simplify Jargon',
+    instruction:
+      'Elaborate on the existing CV bullets and translate complex technical jargon into clear, interviewer-friendly language. STRICTLY do not invent or add any new facts, metrics, outcomes, tools or skills — only rephrase, unpack and elaborate what is already present in the current draft.',
+  },
 ]
 
 // Phase 0 — bounded refinement stop rule: Garud stops iterating at 5 rounds
@@ -60,9 +75,18 @@ const AICopilotBar = ({
   setDraftHistory,
   pendingSkillGroups = [],
   setPendingSkillGroups,
+  completeFormValidation,
+  FORM_STEPS = [],
+  autoOpen = false,
 }) => {
   const navigate = useNavigate()
-  const [open, setOpen] = useState(() => Boolean(aiDraftMeta?.active))
+  // Route-aware auto-open gate: the popover opens on mount ONLY when the
+  // parent flagged a Path-A arrival (a Garud draft handoff coming directly
+  // from /karman-o-meter). Path-B arrivals (Home / other routes, refreshes)
+  // keep it closed with a badge-only unread state — CreateResume re-keys this
+  // component when aiDraftMeta.active flips, so the initializer runs exactly
+  // at that moment with the current autoOpen value (no effects required).
+  const [open, setOpen] = useState(() => Boolean(autoOpen))
   const [refining, setRefining] = useState(false)
   const [refineError, setRefineError] = useState(null)
   const [instruction, setInstruction] = useState('')
@@ -210,6 +234,56 @@ const AICopilotBar = ({
 
   const dismissAllPending = () => updatePending([])
 
+  // Universal "Add All Skills & Categories" — batch-adds EVERY staged
+  // category + skill in one click. Every tag runs through
+  // sanitizeSkillTagList (splits compound/invalid tags against the validation
+  // regex) and capitalizeTag (canonical industry casing first, then
+  // first-letter fallback), while mergeSkillsIntoTechnicalSkills enforces the
+  // existing category/tag rules (case-insensitive dedupe against EVERY
+  // category, matching semantic category reuse, clean category creation when
+  // absent). The whole pool is then marked reviewed.
+  const addAllSuggestedSkills = () => {
+    if (groups.length === 0) return
+    const current = methods.getValues()
+    const countSkills = (techSkills) =>
+      (Array.isArray(techSkills) ? techSkills : []).reduce(
+        (acc, category) =>
+          acc + (Array.isArray(category?.skillList) ? category.skillList.length : 0),
+        0
+      )
+    const beforeCount = countSkills(current.technicalskills)
+    let updated = current.technicalskills
+    let addedCategories = 0
+    groups.forEach((group) => {
+      // sanitizeSkillTagList already capitalizes every fragment via
+      // capitalizeTag; the explicit .map(capitalizeTag) keeps the canonical
+      // rules obvious and is idempotent on already-canonical tags.
+      const sanitized = sanitizeSkillTagList(group.skills).map(capitalizeTag)
+      if (sanitized.length === 0) return
+      const hadCategory = (Array.isArray(updated) ? updated : []).some(
+        (category) =>
+          String(category?.category || '').trim().toLowerCase() ===
+          String(group.category || '').trim().toLowerCase()
+      )
+      updated = mergeSkillsIntoTechnicalSkills(updated, group.category, sanitized)
+      if (!hadCategory) addedCategories += 1
+    })
+    const addedCount = countSkills(updated) - beforeCount
+    methods.setValue('technicalskills', updated, { shouldDirty: true })
+    persistDraft(updated)
+    // Every staged suggestion has now been explicitly reviewed (added).
+    updatePending([])
+    if (addedCount > 0) {
+      toast.success(
+        `Added all ${addedCount} suggested skill${addedCount > 1 ? 's' : ''} across ${
+          addedCategories
+        } new categor${addedCategories === 1 ? 'y' : 'ies'} 🦅`
+      )
+    } else {
+      toast.info('All suggested skills were already in your CV — staging pool cleared.')
+    }
+  }
+
   // Iterative refinement — POST /generate-resume-draft with the current form
   // snapshot as `current_draft` plus the natural-language instruction.
   const handleRefine = async (preset) => {
@@ -292,12 +366,68 @@ const AICopilotBar = ({
     toast.info('Reverted to the previous draft version.')
   }
 
-  // Approval gate — explicit user approval: every still-pending Garud entry
-  // is marked 'accepted' (clearing the submission/export gate), every
-  // [VERIFY] / (VERIFY) marker is stripped, all existing skill tags are
-  // sanitized + capitalized, the clean CV is persisted, the studio is
-  // deactivated, the popover collapses and the final view/print page opens.
-  const handleApprove = () => {
+  // Maps the human-readable broken-page names returned by
+  // completeFormValidation onto the stepper route slugs (FORM_STEPS).
+  const BROKEN_PAGE_TO_STEP = {
+    'Personal Details': 'personal_details',
+    'Education': 'education',
+    'Professional Experience': 'professional_experience',
+    'Projects': 'projects',
+    'Technical Skills': 'technical_skills',
+    'Positions of Responsibility': 'positions_of_responsibility',
+    'Achievements and Certifications': 'achievements_and_certifications',
+  }
+
+  // Approval gate — FIRST runs the full cross-step validation
+  // (completeFormValidation triggers every field rule + the deep ghost-entry
+  // scan). If ANY errors remain, finalization is BLOCKED: the house
+  // "You think you smart, huh?" SweetAlert2 Easter egg fires, the broken
+  // stepper pages are listed, and the UI navigates to the EARLIEST
+  // (lowest-numbered) page containing an error (pages 3, 5 & 8 broken →
+  // jump to page 3). Only a fully valid CV reaches the finalize flow below:
+  // every still-pending Garud entry is marked 'accepted' (clearing the
+  // submission/export gate), every [VERIFY] / (VERIFY) marker is stripped,
+  // all existing skill tags are sanitized + capitalized, the clean CV is
+  // persisted, the studio is deactivated, the popover collapses and the final
+  // view/print page opens.
+  const handleApprove = async () => {
+    const brokenPages =
+      typeof completeFormValidation === 'function' ? await completeFormValidation() : true
+
+    if (Array.isArray(brokenPages) && brokenPages.length > 0) {
+      // Determine the earliest (lowest-numbered) stepper page with errors.
+      let earliestStep = null
+      let earliestIndex = Number.POSITIVE_INFINITY
+      brokenPages.forEach((page) => {
+        const step = BROKEN_PAGE_TO_STEP[page]
+        const stepIndex = FORM_STEPS.indexOf(step)
+        if (stepIndex !== -1 && stepIndex < earliestIndex) {
+          earliestIndex = stepIndex
+          earliestStep = step
+        }
+      })
+
+      await Swal.fire({
+        icon: 'question',
+        title: '<strong>You think you smart, huh?</strong>',
+        color: 'white',
+        customClass: {
+          popup: 'bg-moonwalker',
+          title: 'font-[Freeman] !text-[43px]',
+          htmlContainer: 'font-[Braah_One]'
+        },
+        html: `Garud ran the full validation — incomplete pages remain: <b>${brokenPages.join(', ')}.</b><br/>Finalization is blocked until every step validates. Jumping you to the earliest error page.`,
+        confirmButtonText: `<b>⟵ Fix the earliest error</b>`,
+      })
+
+      // Block finalization: the draft, version history and staging pool all
+      // stay intact — collapse the popover and jump to the earliest error
+      // page (the stepper syncs its index from the route).
+      setOpen(false)
+      if (earliestStep) navigate(`/create_resume/${earliestStep}`)
+      return
+    }
+
     const acceptedValues = acceptAllGarudEntries(methods.getValues())
     const cleanedValues = applyTagSanitization(stripVerifyMarkers(acceptedValues))
     methods.reset(cleanedValues)
@@ -470,13 +600,26 @@ const AICopilotBar = ({
                 <span className='text-[11px] font-bold uppercase tracking-widest text-amber-200'>
                   💡 Suggested Skill Additions (Review to Add) — {pendingCount}
                 </span>
-                <button
-                  type='button'
-                  onClick={dismissAllPending}
-                  className='rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-amber-500/25'
-                >
-                  ✕ Dismiss All
-                </button>
+                <div className='flex items-center gap-1.5'>
+                  {/* Universal batch action: adds EVERY staged category + skill
+                      in one click (tags sanitized + canonically capitalized,
+                      existing category/tag dedupe rules respected). */}
+                  <button
+                    type='button'
+                    onClick={addAllSuggestedSkills}
+                    aria-label='Add all suggested skills and categories to the CV'
+                    className='rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-emerald-500/35'
+                  >
+                    ＋ Add All Skills &amp; Categories
+                  </button>
+                  <button
+                    type='button'
+                    onClick={dismissAllPending}
+                    className='rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-amber-500/25'
+                  >
+                    ✕ Dismiss All
+                  </button>
+                </div>
               </div>
               <div className='mt-2 flex flex-col gap-2.5'>
                 {groups.map((group) => (
@@ -594,13 +737,13 @@ const AICopilotBar = ({
             <div className='flex flex-wrap gap-1.5'>
               {QUICK_REFINEMENT_CHIPS.map((chip) => (
                 <button
-                  key={chip}
+                  key={chip.label}
                   type='button'
-                  onClick={() => handleRefine(chip)}
+                  onClick={() => handleRefine(chip.instruction)}
                   disabled={roundsReached || refining}
                   className={chipCls}
                 >
-                  {chip}
+                  {chip.label}
                 </button>
               ))}
             </div>

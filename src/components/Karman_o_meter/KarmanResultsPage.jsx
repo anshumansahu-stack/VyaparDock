@@ -12,6 +12,7 @@ import ShareMenu from './ResultsComps/ShareMenu'
 import { copyTextToClipboard } from './ResultsComps/clipboard'
 import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../config'
 import {
+  KARMAN_HANDOFF_STORAGE_KEY,
   PENDING_SKILLS_STORAGE_KEY,
   normalizeSuggestedSkillGroups,
 } from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
@@ -154,9 +155,20 @@ const KarmanResultsPage = () => {
     } catch {
       // sessionStorage unavailable; ignore
     }
+    // One-time consumed handoff flag + router-state marker: this is a PATH A
+    // arrival (direct from Karman-o-Meter) — no "Load previous progress?"
+    // dialog on /create-resume. Garud was NOT involved here, so no Garud
+    // toast fires either; the suggestedSkills banner owns the entry.
+    try {
+      sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
+    } catch {
+      // storage may be unavailable; ignore
+    }
     setSelectorOpen(false)
     setDraftError(null)
-    navigate('/create-resume', { state: { suggestedSkills: missing_skills } })
+    navigate('/create-resume', {
+      state: { suggestedSkills: missing_skills, from: 'karman-o-meter' },
+    })
   }
 
   // Option A — grounded AI auto-draft via POST /generate-resume-draft.
@@ -210,6 +222,16 @@ const KarmanResultsPage = () => {
       // from THIS audit's suggestions (overwrites any stale prior pool).
       try {
         localStorage.setItem(PENDING_SKILLS_STORAGE_KEY, JSON.stringify(suggestedGroups))
+      } catch {
+        // storage may be unavailable; ignore
+      }
+      // One-time consumed handoff flag: tells /create-resume that this is a
+      // PATH A arrival (direct from Karman-o-Meter with a Garud draft) — no
+      // "Load previous progress?" dialog, the latched "Garud has made changes
+      // to your CV" toast and the one auto-opened popover. Consumed (removed)
+      // by CreateResume on mount, so refreshes never re-trigger it.
+      try {
+        sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
       } catch {
         // storage may be unavailable; ignore
       }
