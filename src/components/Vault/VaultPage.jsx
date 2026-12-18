@@ -1,0 +1,532 @@
+// /vault — Master Profile Vault editor (Subphase 2B).
+// Seven sections mirroring the exact ATS-friendly create_resume JSON schema:
+// Personal Details (the strict 13-key scalar schema) + six unlimited-entry
+// arrays (Education, Professional Experience, Projects, Technical Skills,
+// Positions of Responsibility, Achievements & Certifications). Every save
+// runs through PUT /api/vault — the backend canonicalizes (strict
+// personalDetails schema, canonical skill-tag casing via the shared
+// canonicalTags pipeline, stable vault_id UUIDs) and returns the updated
+// completion % + ring band. >= 80% shows the prominent "Profile created
+// successfully" badge. Skill tags are edited as comma-separated strings and
+// sanitized with the frontend canonical rules (tagUtils.js) before the PUT.
+
+import { useEffect, useState } from 'react'
+import { toast } from 'react-toastify'
+import { useAuth } from '../Auth/AuthContext'
+import { completionColor } from '../Auth/completionColor'
+import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
+import { VAULT_SEED_STORAGE_FLAG, buildDummyVaultPayload } from './vaultDummySeed'
+
+// The exact 13-key create_resume personalDetails schema (labels mirror the
+// builder's PersonalDetails step).
+const PERSONAL_FIELDS = [
+  { key: 'firstname', label: 'First name' },
+  { key: 'lastname', label: 'Last name' },
+  { key: 'currRole', label: 'Role' },
+  { key: 'currOrg', label: 'Organisation' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'altphone', label: 'Alt. Phone' },
+  { key: 'email', label: 'Email' },
+  { key: 'city', label: 'City' },
+  { key: 'state', label: 'State' },
+  { key: 'country', label: 'Country' },
+  { key: 'postalcode', label: 'Postal Code' },
+  { key: 'github', label: 'Github Link' },
+  { key: 'linkedin', label: 'LinkedIn' },
+]
+
+// The six unlimited-entry sections — item keys mirror the create_resume
+// schema exactly (backend vault_store._SECTION_ITEM_KEYS).
+const ENTRY_SECTIONS = [
+  {
+    key: 'education',
+    title: 'Education',
+    emptyItem: {
+      organisation: '', degree: '', studyboard: '', startDate: '',
+      isCurrent: false, endDate: '', cgpa: '', edudescription: '',
+    },
+    fields: [
+      { key: 'organisation', label: 'Organisation' },
+      { key: 'degree', label: 'Degree' },
+      { key: 'studyboard', label: 'Board' },
+      { key: 'startDate', label: 'Start Date', placeholder: 'YYYY-MM-DD' },
+      { key: 'isCurrent', label: 'Currently studying here', type: 'checkbox' },
+      { key: 'endDate', label: 'End Date', placeholder: 'YYYY-MM-DD or Present' },
+      { key: 'cgpa', label: 'CGPA' },
+      { key: 'edudescription', label: 'Description', type: 'textarea' },
+    ],
+  },
+  {
+    key: 'experiences',
+    title: 'Professional Experience',
+    emptyItem: {
+      jobtitle: '', employer: '', jobcity: '', jobstate: '', startDate: '',
+      isCurrent: false, endDate: '', jobdescription: '',
+    },
+    fields: [
+      { key: 'jobtitle', label: 'Job Title' },
+      { key: 'employer', label: 'Employer' },
+      { key: 'jobcity', label: 'City' },
+      { key: 'jobstate', label: 'State' },
+      { key: 'startDate', label: 'Start Date', placeholder: 'YYYY-MM-DD' },
+      { key: 'isCurrent', label: 'Currently working here', type: 'checkbox' },
+      { key: 'endDate', label: 'End Date', placeholder: 'YYYY-MM-DD or Present' },
+      { key: 'jobdescription', label: 'Description', type: 'textarea' },
+    ],
+  },
+  {
+    key: 'projects',
+    title: 'Projects',
+    emptyItem: {
+      projecttitle: '', startDate: '', isCurrent: false, endDate: '',
+      projectdescription: '', skillstack: '',
+    },
+    fields: [
+      { key: 'projecttitle', label: 'Project Title' },
+      { key: 'startDate', label: 'Start Date', placeholder: 'YYYY-MM-DD' },
+      { key: 'isCurrent', label: 'Ongoing', type: 'checkbox' },
+      { key: 'endDate', label: 'End Date', placeholder: 'YYYY-MM-DD or Present' },
+      { key: 'projectdescription', label: 'Description', type: 'textarea' },
+      { key: 'skillstack', label: 'Skill Stack (comma separated, max 5)', type: 'tags' },
+    ],
+  },
+  {
+    key: 'technicalSkills',
+    title: 'Technical Skills',
+    emptyItem: { category: '', skillList: '' },
+    fields: [
+      { key: 'category', label: 'Category (e.g. Languages, Databases)' },
+      { key: 'skillList', label: 'Skills (comma separated — canonical casing applied on save)', type: 'tags' },
+    ],
+  },
+  {
+    key: 'responsibilities',
+    title: 'Positions of Responsibility',
+    emptyItem: {
+      position: '', organisation: '', startDate: '', isCurrent: false,
+      endDate: '', posdescription: '',
+    },
+    fields: [
+      { key: 'position', label: 'Position' },
+      { key: 'organisation', label: 'Organisation' },
+      { key: 'startDate', label: 'Start Date', placeholder: 'YYYY-MM-DD' },
+      { key: 'isCurrent', label: 'Current', type: 'checkbox' },
+      { key: 'endDate', label: 'End Date', placeholder: 'YYYY-MM-DD or Present' },
+      { key: 'posdescription', label: 'Description', type: 'textarea' },
+    ],
+  },
+  {
+    key: 'achievements',
+    title: 'Achievements & Certifications',
+    emptyItem: { achtitle: '', achdesc: '' },
+    fields: [
+      { key: 'achtitle', label: 'Achievement / Certification' },
+      { key: 'achdesc', label: 'Description', type: 'textarea' },
+    ],
+  },
+]
+
+// --- Draft conversion -------------------------------------------------------
+// Vault items store skill tags as ARRAYS; the editor edits them as one
+// comma-separated string and re-sanitizes on save with the frontend canonical
+// rules (tagUtils.js — the byte-identical sibling of the backend
+// canonicalTags.json pipeline). The backend re-sanitizes EVERY write anyway.
+
+const emptyPersonalDraft = () =>
+  Object.fromEntries(PERSONAL_FIELDS.map((field) => [field.key, '']))
+
+const toDraftItem = (item) => ({
+  ...item,
+  skillstack: Array.isArray(item.skillstack)
+    ? item.skillstack.join(', ')
+    : (item.skillstack ?? ''),
+  skillList: Array.isArray(item.skillList)
+    ? item.skillList.join(', ')
+    : (item.skillList ?? ''),
+})
+
+const vaultToDraft = (vault) => ({
+  personalDetails: { ...emptyPersonalDraft(), ...(vault?.personalDetails || {}) },
+  education: (vault?.education || []).map(toDraftItem),
+  experiences: (vault?.experiences || []).map(toDraftItem),
+  projects: (vault?.projects || []).map(toDraftItem),
+  technicalSkills: (vault?.technicalSkills || []).map(toDraftItem),
+  responsibilities: (vault?.responsibilities || []).map(toDraftItem),
+  achievements: (vault?.achievements || []).map(toDraftItem),
+})
+
+const draftToVault = (draft) => ({
+  personalDetails: draft.personalDetails || {},
+  education: draft.education || [],
+  experiences: draft.experiences || [],
+  projects: (draft.projects || []).map((item) => ({
+    ...item,
+    skillstack: sanitizeSkillTagList(item.skillstack || '', { maxTags: 5 }),
+  })),
+  technicalSkills: (draft.technicalSkills || [])
+    .map((item) => ({ ...item, skillList: sanitizeSkillTagList(item.skillList || '') }))
+    .filter((item) => item.skillList.length > 0),
+  responsibilities: draft.responsibilities || [],
+  achievements: draft.achievements || [],
+})
+
+// --- Shared editor primitives -----------------------------------------------
+
+const inputClasses =
+  'w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 transition-colors focus:border-indigo-300/60 focus:outline-none'
+
+const FieldControl = ({ field, value, onChange }) => {
+  if (field.type === 'checkbox') {
+    return (
+      <label className='flex items-center gap-2 text-xs text-white/70 sm:mt-5'>
+        <input
+          type='checkbox'
+          checked={Boolean(value)}
+          onChange={(event) => onChange(event.target.checked)}
+          className='h-4 w-4 rounded border-white/20 bg-white/5 accent-indigo-400'
+        />
+        {field.label}
+      </label>
+    )
+  }
+  if (field.type === 'textarea') {
+    return (
+      <label className='flex flex-col gap-1 text-xs text-white/60 sm:col-span-2'>
+        {field.label}
+        <textarea
+          rows={3}
+          value={value ?? ''}
+          placeholder={field.placeholder}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} resize-y`}
+        />
+      </label>
+    )
+  }
+  return (
+    <label className='flex flex-col gap-1 text-xs text-white/60'>
+      {field.label}
+      <input
+        type='text'
+        value={value ?? ''}
+        placeholder={field.placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        className={inputClasses}
+      />
+    </label>
+  )
+}
+
+const SectionShell = ({ title, count, open, onToggle, children }) => (
+  <section className='overflow-hidden rounded-3xl border border-white/10 bg-slate-900/70 backdrop-blur-sm'>
+    <button
+      type='button'
+      onClick={onToggle}
+      aria-expanded={open}
+      className='flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5'
+    >
+      <span className='flex items-center gap-3'>
+        <span className='font-[Poppins] text-base font-bold text-white'>{title}</span>
+        <span className='rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/50'>
+          {count}
+        </span>
+      </span>
+      <span className='text-white/40' aria-hidden='true'>{open ? '▴' : '▾'}</span>
+    </button>
+    {open && <div className='border-t border-white/10 px-5 py-4'>{children}</div>}
+  </section>
+)
+
+const pageClasses =
+  'min-h-[calc(100vh-5rem)] w-full bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]'
+
+const VaultPage = () => {
+  const { user, vault, completion, authStatus, updateVault } = useAuth()
+  const [draft, setDraft] = useState(() => vaultToDraft(vault))
+  const [saving, setSaving] = useState(false)
+  const [openSections, setOpenSections] = useState(() => new Set(['personalDetails']))
+
+  // Re-seed the draft whenever the stored vault changes (first load, after a
+  // save) — render-phase reset pattern (same as the navbar dropdowns; no
+  // effect-body setState).
+  const [prevVault, setPrevVault] = useState(vault)
+  if (prevVault !== vault) {
+    setPrevVault(vault)
+    setDraft(vaultToDraft(vault))
+  }
+
+  // Subphase 2B developer console helper — attach window.seedVaultDummyData on
+  // mount (deleted on unmount) and honour the one-shot localStorage trigger
+  // ('vyapardock_vault_seed' === '1', consumed immediately), so EITHER
+  //   • running `window.seedVaultDummyData()` in DevTools, OR
+  //   • setting the localStorage flag and reloading
+  // populates the 7-section form with the exact dummy baseline and persists it
+  // via updateVault → PUT /api/vault (MongoDB). The seeded profile scores 83%
+  // completion, so the Naukri-style ring flips green immediately. Guests hit
+  // the 401 error path with a visible toast until they sign in.
+  useEffect(() => {
+    const seedVaultDummyData = async () => {
+      try {
+        const data = await updateVault(buildDummyVaultPayload())
+        console.log('✅ Vault seeded with dummy data and saved to MongoDB')
+        toast.success(`Vault seeded — completion ${data?.completion ?? '?'}%`)
+        return data
+      } catch (error) {
+        console.error('[Vault] Dummy seed failed:', error)
+        toast.error(error?.message || 'Vault seeding failed — sign in with Google first?')
+        return null
+      }
+    }
+    window.seedVaultDummyData = seedVaultDummyData
+
+    let flagSet = false
+    try {
+      if (localStorage.getItem(VAULT_SEED_STORAGE_FLAG) === '1') {
+        localStorage.removeItem(VAULT_SEED_STORAGE_FLAG) // consume immediately
+        flagSet = true
+      }
+    } catch {
+      // Storage unavailable — manual console seeding still works.
+    }
+    if (flagSet) seedVaultDummyData()
+
+    return () => {
+      delete window.seedVaultDummyData
+    }
+  }, [updateVault])
+
+  const toggleSection = (key) => {
+    setOpenSections((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const setPersonalField = (key, value) => {
+    setDraft((prev) => ({
+      ...prev,
+      personalDetails: { ...prev.personalDetails, [key]: value },
+    }))
+  }
+
+  const setEntryField = (section, index, key, value) => {
+    setDraft((prev) => ({
+      ...prev,
+      [section]: prev[section].map((item, i) =>
+        i === index ? { ...item, [key]: value } : item,
+      ),
+    }))
+  }
+
+  const addEntry = (section) => {
+    const config = ENTRY_SECTIONS.find((s) => s.key === section)
+    if (!config) return
+    setDraft((prev) => ({
+      ...prev,
+      [section]: [
+        ...prev[section],
+        {
+          ...config.emptyItem,
+          // Client-side temp key for fresh (unsaved) entries — the backend
+          // assigns the stable vault_id UUID on the next save.
+          _uid: `new-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        },
+      ],
+    }))
+  }
+
+  const deleteEntry = (section, index) => {
+    setDraft((prev) => ({
+      ...prev,
+      [section]: prev[section].filter((_, i) => i !== index),
+    }))
+  }
+
+  const handleSave = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      const data = await updateVault(draftToVault(draft))
+      toast.success(`Vault saved — completion ${data?.completion ?? completion}%`)
+    } catch (error) {
+      toast.error(error?.message || 'Vault save failed')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (authStatus === 'loading') {
+    return (
+      <div className={`${pageClasses} flex items-center justify-center px-6`}>
+        <div className='w-full max-w-md rounded-3xl border border-white/10 bg-slate-900/80 p-8 text-center backdrop-blur-md'>
+          <p className='animate-pulse font-[Poppins] text-lg font-bold text-white/70'>
+            Opening your Master Vault…
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (authStatus === 'guest' || !user) {
+    return (
+      <div className={`${pageClasses} flex items-center justify-center px-6`}>
+        <div className='max-w-md rounded-3xl border border-white/10 bg-slate-900/80 p-8 text-center backdrop-blur-md'>
+          <p className='text-4xl' aria-hidden='true'>🔒</p>
+          <h1 className='mt-3 font-[Poppins] text-xl font-bold text-white'>
+            Your Master Profile Vault
+          </h1>
+          <p className='mt-2 text-sm leading-relaxed text-white/55'>
+            Sign in with Google from the navbar to open your vault — your
+            master CV, skills and completion ring, saved securely to your
+            account.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  const bandColor = completionColor(completion)
+  const filledPersonal = PERSONAL_FIELDS.filter(
+    (field) => String(draft.personalDetails[field.key] || '').trim() !== '',
+  ).length
+  const saveButtonClasses =
+    'cursor-pointer rounded-full border border-indigo-300/50 bg-indigo-500/25 px-6 py-2 font-[Braah_One] text-sm text-indigo-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-500/40 disabled:opacity-50'
+
+  return (
+    <div className={`${pageClasses} px-4 py-8 sm:px-8`}>
+      <div className='mx-auto flex w-full max-w-4xl flex-col gap-5'>
+        {/* Header card — title, save action, completion bar + success badge */}
+        <header className='flex flex-col gap-3 rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm'>
+          <div className='flex flex-wrap items-center justify-between gap-3'>
+            <h1 className='font-[Poppins] text-2xl font-bold text-white md:text-3xl'>
+              🗄️ Master Profile Vault
+            </h1>
+            <button
+              type='button'
+              onClick={handleSave}
+              disabled={saving}
+              className={saveButtonClasses}
+            >
+              {saving ? 'Saving…' : '💾 Save Vault'}
+            </button>
+          </div>
+          <p className='text-sm leading-relaxed text-white/55'>
+            Your persistent master CV — every section mirrors the ATS-friendly
+            resume schema. Saves are canonicalized server-side (skill-tag
+            casing, stable vault IDs).
+          </p>
+          <div className='flex flex-col gap-1.5'>
+            <div className='flex items-center justify-between text-xs font-bold'>
+              <span style={{ color: bandColor }}>Vault completion: {completion}%</span>
+              <span className='text-white/40'>
+                {completion >= 80
+                  ? 'Profile strong'
+                  : completion >= 40
+                    ? 'Getting there'
+                    : 'Just started'}
+              </span>
+            </div>
+            <div className='h-2.5 w-full overflow-hidden rounded-full bg-white/10'>
+              <div
+                className='h-full rounded-full transition-all duration-500'
+                style={{ width: `${completion}%`, backgroundColor: bandColor }}
+              />
+            </div>
+          </div>
+          {completion >= 80 && (
+            <div className='flex items-center gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-sm font-bold text-emerald-200'>
+              <span aria-hidden='true'>✓</span> Profile created successfully —
+              your master vault is 80%+ complete.
+            </div>
+          )}
+        </header>
+
+        {/* Personal Details — the strict 13-key create_resume schema */}
+        <SectionShell
+          title='Personal Details'
+          count={`${filledPersonal}/${PERSONAL_FIELDS.length}`}
+          open={openSections.has('personalDetails')}
+          onToggle={() => toggleSection('personalDetails')}
+        >
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+            {PERSONAL_FIELDS.map((field) => (
+              <FieldControl
+                key={field.key}
+                field={field}
+                value={draft.personalDetails[field.key]}
+                onChange={(value) => setPersonalField(field.key, value)}
+              />
+            ))}
+          </div>
+        </SectionShell>
+
+        {/* Six unlimited-entry sections (add / edit / delete) */}
+        {ENTRY_SECTIONS.map((section) => {
+          const entries = draft[section.key] || []
+          return (
+            <SectionShell
+              key={section.key}
+              title={section.title}
+              count={`${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`}
+              open={openSections.has(section.key)}
+              onToggle={() => toggleSection(section.key)}
+            >
+              <div className='flex flex-col gap-4'>
+                {entries.map((item, index) => (
+                  <div
+                    key={item.vault_id || item._uid || `${section.key}-${index}`}
+                    className='relative rounded-2xl border border-white/10 bg-white/5 p-4 pt-10'
+                  >
+                    <button
+                      type='button'
+                      onClick={() => deleteEntry(section.key, index)}
+                      aria-label={`Delete ${section.title} entry ${index + 1}`}
+                      className='absolute right-3 top-3 cursor-pointer rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-200 transition-all duration-200 hover:bg-rose-500/30'
+                    >
+                      ✕ Delete
+                    </button>
+                    <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                      {section.fields.map((field) => (
+                        <FieldControl
+                          key={field.key}
+                          field={field}
+                          value={item[field.key]}
+                          onChange={(value) =>
+                            setEntryField(section.key, index, field.key, value)
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <button
+                  type='button'
+                  onClick={() => addEntry(section.key)}
+                  className='self-start cursor-pointer rounded-full border border-emerald-400/40 bg-emerald-500/15 px-4 py-1.5 text-xs font-bold text-emerald-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/30'
+                >
+                  ＋ Add Entry
+                </button>
+              </div>
+            </SectionShell>
+          )
+        })}
+
+        {/* Bottom save repeat (mobile-friendly reach) */}
+        <div className='flex justify-end pb-4'>
+          <button
+            type='button'
+            onClick={handleSave}
+            disabled={saving}
+            className={saveButtonClasses}
+          >
+            {saving ? 'Saving…' : '💾 Save Vault'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default VaultPage

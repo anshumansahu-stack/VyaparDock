@@ -15,6 +15,14 @@ export const API_BASE_URL = apiBaseUrl;
 // Phase 2 - grounded AI resume drafting endpoint (POST JSON body).
 export const GENERATE_RESUME_DRAFT_ENDPOINT = `${API_BASE_URL}/generate-resume-draft`;
 
+// Subphase 2B - Google OAuth + Master Profile Vault endpoints. The backend
+// serves these under a single /api-prefixed path in every environment.
+export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+export const AUTH_GOOGLE_ENDPOINT = `${apiBaseUrl}/api/auth/google`;
+export const AUTH_ME_ENDPOINT = `${apiBaseUrl}/api/auth/me`;
+export const AUTH_LOGOUT_ENDPOINT = `${apiBaseUrl}/api/auth/logout`;
+export const VAULT_ENDPOINT = `${apiBaseUrl}/api/vault`;
+
 const config = {
   apiBaseUrl,
   karmanMeterEndpoint: `${apiBaseUrl}/karman_o_meter`,

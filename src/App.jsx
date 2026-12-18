@@ -1,5 +1,5 @@
 import './App.css'
-import React, { useState } from 'react'
+import { useState } from 'react'
 import Home from './components/Home/Home';
 import Navbar from './components/Navbar'
 import CreateResume from './components/Create_Resume/CreateResume';
@@ -19,8 +19,9 @@ import KarmanOMeter from './components/Karman_o_meter/KarmanOMeter';
 import KarmanResultsPage from './components/Karman_o_meter/KarmanResultsPage';
 import QuickCraft from './components/QuickCraft';
 import Sandhaan from './components/Sandhaan';
+import VaultPage from './components/Vault/VaultPage';
 import { ROMContext, normalizePrebuiltResume, readStoredPrebuiltResume } from './components/Karman_o_meter/ROMContext';
-import { ToastContainer, toast } from 'react-toastify';
+import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
 // Provider shared by the /karman_o_meter and /karman_o_meter/results routes.
@@ -179,6 +180,16 @@ const router = createBrowserRouter([
       <UniversalWrapper>
         <Navbar></Navbar>
         <Sandhaan></Sandhaan>
+      </UniversalWrapper>
+  },
+  {
+    // Subphase 2B — Master Profile Vault editor (Google-OAuth gated; the page
+    // itself renders a sign-in prompt for guests).
+    path: '/vault',
+    element:
+      <UniversalWrapper>
+        <Navbar></Navbar>
+        <VaultPage></VaultPage>
       </UniversalWrapper>
   },
   // --- Subphase 2A: legacy hyphenated path redirects (never 404) -----------

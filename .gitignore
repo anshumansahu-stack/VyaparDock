@@ -27,3 +27,8 @@ dist-ssr
 **/Errorlogic.txt
 
 /prompt.txt
+
+# Environment (Vite) — keep .env.example committed
+.env
+.env.*
+!.env.example
