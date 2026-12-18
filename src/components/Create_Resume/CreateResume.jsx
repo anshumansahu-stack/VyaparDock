@@ -76,7 +76,7 @@ const CreateResume = () => {
   const garudDraftNoticeRef = useRef(false)
 
   // Path-A auto-open gate for the Garud popover: flipped true ONLY when a
-  // Garud draft handoff arrives DIRECTLY from /karman-o-meter. Path-B
+  // Garud draft handoff arrives DIRECTLY from /karman_o_meter. Path-B
   // arrivals (Home / other routes, refreshes) keep it false, so the FAB
   // re-key mount inside AICopilotBar opens the popover on Karman arrivals
   // only — every other arrival stays closed with a badge-only unread state.
@@ -169,7 +169,7 @@ const CreateResume = () => {
       const fromKarman = karmanEntryRef.current?.fromKarman === true
 
       // Phase 2: a grounded AI draft (sessionStorage 'vyapardock_ai_resume')
-      // is auto-ingested ONLY on a direct /karman-o-meter arrival (Path A):
+      // is auto-ingested ONLY on a direct /karman_o_meter arrival (Path A):
       // the form hydrates with the drafted CV on the very first render (no
       // empty-form flash), the single non-blocking toast fires (latched) and
       // the Garud popover auto-opens. Every OTHER arrival (Path B — Home /
@@ -201,7 +201,7 @@ const CreateResume = () => {
         updatePendingSkillGroups(
           storedPending ?? normalizeSuggestedSkillGroups(aiPayload?.suggested_skill_groups)
         )
-        // PATH A notice (direct from /karman-o-meter): Garud WAS involved in
+        // PATH A notice (direct from /karman_o_meter): Garud WAS involved in
         // drafting (the 'vyapardock_ai_resume' handoff is present) — fire a
         // single NON-BLOCKING toast, guarded by the useRef latch (StrictMode
         // double-mount proof; the one-shot flag was consumed at render time,
@@ -761,14 +761,14 @@ const CreateResume = () => {
     });
 
     // Option 2 (or the only option when no previous JD exists): hand the live
-    // draft to /karman-o-meter with a focused, cleared JD textarea.
+    // draft to /karman_o_meter with a focused, cleared JD textarea.
     if (choice.isDenied || (!hasPreviousJd && choice.isConfirmed)) {
       toast.info('Live CV draft loaded — paste your new Job Description to re-audit!');
       // Persist the handoff in sessionStorage too, so a refresh of
-      // /karman-o-meter keeps the newly built CV loaded until the user
+      // /karman_o_meter keeps the newly built CV loaded until the user
       // switches to PDF upload or completes an analysis.
       storePrebuiltResume({ text: serializedResume, label: prebuiltLabel });
-      navigate('/karman-o-meter', {
+      navigate('/karman_o_meter', {
         state: {
           prebuiltResumeText: serializedResume,
           prebuiltLabel,
@@ -797,9 +797,9 @@ const CreateResume = () => {
       const normalized = normalizeDiagnostic(data, { job_description: previousJd });
       persistResults(normalized);
       // Analysis completed via the builder — retire any stored live-draft
-      // handoff so /karman-o-meter never resurrects a stale draft.
+      // handoff so /karman_o_meter never resurrects a stale draft.
       clearStoredPrebuiltResume();
-      navigate('/karman-o-meter/results');
+      navigate('/karman_o_meter/results');
     } catch (error) {
       toast.error(error.message || 'Re-audit failed — try entering a new JD instead.');
     }

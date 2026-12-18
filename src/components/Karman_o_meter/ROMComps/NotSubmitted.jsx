@@ -29,7 +29,7 @@ const NotSubmitted = (props) => {
   // page, hand over to the dedicated results page.
   useEffect(() => {
     if (analysis && !isReAuditEntry) {
-      navigate('/karman-o-meter/results')
+      navigate('/karman_o_meter/results')
     }
   }, [analysis, isReAuditEntry, navigate])
 

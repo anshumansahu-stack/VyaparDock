@@ -74,7 +74,7 @@ const KarmanResultsPage = () => {
 
   // No valid results anywhere -> clean redirect back to the input page.
   if (!results) {
-    return <Navigate to='/karman-o-meter' replace />
+    return <Navigate to='/karman_o_meter' replace />
   }
 
   const {
@@ -123,7 +123,7 @@ const KarmanResultsPage = () => {
   const handleAnalyzeAnother = () => {
     clearStoredResults()
     context?.setAnalysis?.(null)
-    navigate('/karman-o-meter')
+    navigate('/karman_o_meter')
   }
 
   const handleCopyMissing = async () => {
@@ -148,7 +148,7 @@ const KarmanResultsPage = () => {
   }
 
   // Option B — manual handoff: clear any stale AI draft and keep the existing
-  // suggestedSkills banner workflow on /create-resume.
+  // suggestedSkills banner workflow on /create_resume.
   const handleEnhanceManually = () => {
     try {
       sessionStorage.removeItem('vyapardock_ai_resume')
@@ -157,7 +157,7 @@ const KarmanResultsPage = () => {
     }
     // One-time consumed handoff flag + router-state marker: this is a PATH A
     // arrival (direct from Karman-o-Meter) — no "Load previous progress?"
-    // dialog on /create-resume. Garud was NOT involved here, so no Garud
+    // dialog on /create_resume. Garud was NOT involved here, so no Garud
     // toast fires either; the suggestedSkills banner owns the entry.
     try {
       sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
@@ -166,8 +166,8 @@ const KarmanResultsPage = () => {
     }
     setSelectorOpen(false)
     setDraftError(null)
-    navigate('/create-resume', {
-      state: { suggestedSkills: missing_skills, from: 'karman-o-meter' },
+    navigate('/create_resume', {
+      state: { suggestedSkills: missing_skills, from: 'karman_o_meter' },
     })
   }
 
@@ -225,7 +225,7 @@ const KarmanResultsPage = () => {
       } catch {
         // storage may be unavailable; ignore
       }
-      // One-time consumed handoff flag: tells /create-resume that this is a
+      // One-time consumed handoff flag: tells /create_resume that this is a
       // PATH A arrival (direct from Karman-o-Meter with a Garud draft) — no
       // "Load previous progress?" dialog, the latched "Garud has made changes
       // to your CV" toast and the one auto-opened popover. Consumed (removed)
@@ -235,7 +235,7 @@ const KarmanResultsPage = () => {
       } catch {
         // storage may be unavailable; ignore
       }
-      navigate('/create-resume')
+      navigate('/create_resume')
     } catch (error) {
       setDraftError(error?.message || 'Something went wrong while drafting your CV.')
     } finally {
@@ -436,7 +436,7 @@ const KarmanResultsPage = () => {
           </button>
         </div>
 
-        {/* Phase 0 — privacy assurance (mirrors the /karman-o-meter input page). */}
+        {/* Phase 0 — privacy assurance (mirrors the /karman_o_meter input page). */}
         <p
           className='animate-fade-in-up text-center text-[11px] text-white/40'
           style={{ animationDelay: '350ms' }}

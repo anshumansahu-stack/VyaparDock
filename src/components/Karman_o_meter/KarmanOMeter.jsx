@@ -66,7 +66,7 @@ const KarmanOMeter = () => {
       // Analysis complete — retire any builder live-draft handoff (the draft
       // stays loaded only until "Switch to PDF Upload" or a finished analysis).
       clearStoredPrebuiltResume()
-      navigate('/karman-o-meter/results')
+      navigate('/karman_o_meter/results')
     } catch (error) {
       console.error(error)
       alert(error.message)

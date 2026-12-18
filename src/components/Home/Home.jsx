@@ -1,15 +1,22 @@
-import React from 'react'
+import React, { useState } from 'react'
 import Hero from './Hero'
 import MainContent from './MainContent/MainContent'
 import SecondaryContent from './SecondaryContent/SecondaryContent'
 import Ender from './Ender'
+import ModeChooserModal from './ModeChooserModal'
 const Home = () => {
+  // Subphase 2A — "Create Resume" mode chooser (QuickCraft vs Manual Builder).
+  // Both Home CTAs open this modal instead of navigating straight to the
+  // builder; the Manual option keeps the "Load previous progress?" gate.
+  const [chooserOpen, setChooserOpen] = useState(false)
+  const openChooser = () => setChooserOpen(true)
   return (
     <div style={{background: 'linear-gradient(to left, #2c5364, #203a43, #0f2027)'}} className='flex flex-col justify-end items-center gap-2 px-[2.5%]'>
-      <Hero></Hero>
-      <MainContent></MainContent>
+      <Hero onOpenChooser={openChooser}></Hero>
+      <MainContent onOpenChooser={openChooser}></MainContent>
       <SecondaryContent></SecondaryContent>
       <Ender></Ender>
+      <ModeChooserModal open={chooserOpen} onClose={() => setChooserOpen(false)} />
     </div>
   )
 }

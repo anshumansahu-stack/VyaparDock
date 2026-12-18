@@ -4,6 +4,12 @@ import { useNavigate } from 'react-router';
 const CTA2 = (props) => {
   const navigate=useNavigate();
   function handleClick(){
+    // Subphase 2A — optional onClick override (e.g. the Home mode-chooser
+    // modal); falls back to path navigation for existing callers.
+    if (props.onClick) {
+      props.onClick()
+      return
+    }
     navigate(props.path)
   }
   return (

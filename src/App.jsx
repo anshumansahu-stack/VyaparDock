@@ -17,11 +17,13 @@ import AchievementsAndCertifications from './components/Create_Resume/FormEntry/
 import Page from './components/Create_Resume/PagePreview/PageComponent/Page';
 import KarmanOMeter from './components/Karman_o_meter/KarmanOMeter';
 import KarmanResultsPage from './components/Karman_o_meter/KarmanResultsPage';
+import QuickCraft from './components/QuickCraft';
+import Sandhaan from './components/Sandhaan';
 import { ROMContext, normalizePrebuiltResume, readStoredPrebuiltResume } from './components/Karman_o_meter/ROMContext';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-// Provider shared by the /karman-o-meter and /karman-o-meter/results routes.
+// Provider shared by the /karman_o_meter and /karman_o_meter/results routes.
 // It exposes the analysis state (processing / analysis) plus the live-draft
 // Re-Audit handoff (prebuiltResume) through ROMContext.
 const KarmanRouteProvider = ({ children }) => {
@@ -32,7 +34,7 @@ const KarmanRouteProvider = ({ children }) => {
   // state: prebuiltResumeText / prebuiltLabel / focusJd). Consumed by
   // FileEntry (active-source card) and KarmanOMeter.analyseResume (resume_text).
   // Router state first (fresh handoff); sessionStorage fallback so a refresh
-  // of /karman-o-meter after "Enter a New JD" keeps the live draft loaded.
+  // of /karman_o_meter after "Enter a New JD" keeps the live draft loaded.
   const [prebuiltResume, setPrebuiltResume] = useState(
     () => normalizePrebuiltResume(location.state) ?? readStoredPrebuiltResume()
   );
@@ -51,7 +53,8 @@ const KarmanRouteProvider = ({ children }) => {
   );
 };
 
-// Child routes shared by /create_resume and the /create-resume handoff route.
+// Child routes shared by /create_resume (the legacy /create-resume hyphenated
+// paths redirect here via LegacyPathRedirect below).
 const createResumeChildRoutes = [
   {
     path: 'personal_details',
@@ -95,11 +98,22 @@ const createResumeChildRoutes = [
   }
 ]
 
-// Landing on bare /create-resume (e.g. from the Karman-o-meter results page with
+// Landing on bare /create_resume (e.g. from the Home mode chooser, the navbar
+// Create Resume dropdown, or the legacy /create-resume redirects with
 // suggestedSkills in location.state) forwards that state into the builder flow.
 const CreateResumeEntryRedirect = () => {
   const location = useLocation()
   return <Navigate to="/create_resume/personal_details" replace state={location.state} />
+}
+
+// Subphase 2A — legacy hyphenated path redirects. Bookmarks, internal links and
+// handoffs to the old routes (/create-resume, /karman-o-meter, /quick-craft)
+// land here and are replaced by the canonical underscore paths, preserving the
+// sub-path AND the router state (suggestedSkills, prebuiltResumeText, from...).
+const LegacyPathRedirect = ({ legacyPrefix, canonicalPrefix }) => {
+  const location = useLocation()
+  const subPath = location.pathname.slice(legacyPrefix.length) // '' or '/step_name'
+  return <Navigate to={`${canonicalPrefix}${subPath}`} replace state={location.state} />
 }
 
 const router = createBrowserRouter([
@@ -118,10 +132,18 @@ const router = createBrowserRouter([
         <Navbar></Navbar>
         <CreateResume></CreateResume>
       </UniversalWrapper>,
-    children: createResumeChildRoutes
+    children: [
+      // Bare /create_resume (Home mode chooser + navbar dropdown "Manual")
+      // lands on the first builder step, forwarding any router state.
+      {
+        index: true,
+        element: <CreateResumeEntryRedirect />
+      },
+      ...createResumeChildRoutes
+    ]
   },
   {
-    path: '/karman-o-meter',
+    path: '/karman_o_meter',
     element:
       <KarmanRouteProvider>
         <UniversalWrapper>
@@ -131,7 +153,7 @@ const router = createBrowserRouter([
       </KarmanRouteProvider>
   },
   {
-    path: '/karman-o-meter/results',
+    path: '/karman_o_meter/results',
     element:
       <KarmanRouteProvider>
         <UniversalWrapper>
@@ -141,19 +163,36 @@ const router = createBrowserRouter([
       </KarmanRouteProvider>
   },
   {
-    path: '/create-resume',
+    // Subphase 2A — QuickCraft workspace (visual drag & drop CV builder).
+    // Clean placeholder page until Subphase 2D.
+    path: '/quick_craft',
     element:
       <UniversalWrapper>
         <Navbar></Navbar>
-        <CreateResume></CreateResume>
-      </UniversalWrapper>,
-    children: [
-      {
-        index: true,
-        element: <CreateResumeEntryRedirect />
-      },
-      ...createResumeChildRoutes
-    ]
+        <QuickCraft></QuickCraft>
+      </UniversalWrapper>
+  },
+  {
+    // Subphase 2A — Sandhaan (search / discovery): themed under-construction view.
+    path: '/sandhaan',
+    element:
+      <UniversalWrapper>
+        <Navbar></Navbar>
+        <Sandhaan></Sandhaan>
+      </UniversalWrapper>
+  },
+  // --- Subphase 2A: legacy hyphenated path redirects (never 404) -----------
+  {
+    path: '/create-resume/*',
+    element: <LegacyPathRedirect legacyPrefix='/create-resume' canonicalPrefix='/create_resume' />
+  },
+  {
+    path: '/karman-o-meter/*',
+    element: <LegacyPathRedirect legacyPrefix='/karman-o-meter' canonicalPrefix='/karman_o_meter' />
+  },
+  {
+    path: '/quick-craft/*',
+    element: <LegacyPathRedirect legacyPrefix='/quick-craft' canonicalPrefix='/quick_craft' />
   },
   {
     path: "/*",
