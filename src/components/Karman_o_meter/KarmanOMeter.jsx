@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
+import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import { ROMContext } from './ROMContext'
 import { normalizeDiagnostic, persistResults, clearStoredPrebuiltResume } from './ROMContext'
 import NotSubmitted from './ROMComps/NotSubmitted'
@@ -11,9 +12,9 @@ import config, { VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
 const KarmanOMeter = () => {
   const navigate = useNavigate()
   const location = useLocation()
-  const { vault } = useAuth()
-  // FINAL v2 — saved Vault JDs power the focus popover + the new-JD save
-  // prompt (both no-op while the bucket is empty).
+  const { vault, refreshVault } = useAuth()
+  // FINAL v2.1 — saved Vault JDs power the "Select from Saved ▾" header
+  // dropdown + the new-JD save prompt (both no-op while the bucket is empty).
   const savedJDs = Array.isArray(vault?.savedJDs) ? vault.savedJDs : []
 
   // The Karman-o-meter routes are wrapped in ROMContext's provider in App.jsx.
@@ -42,19 +43,15 @@ const KarmanOMeter = () => {
   const promptSaveJD = () => {
     const text = jobDescription.trim()
     if (!text || savedJDs.some((jd) => normalizeJD(jd?.text) === normalizeJD(text))) return
+    // FINAL v2.1 — compact dialog: title + Yes/No ONLY (the white explanatory
+    // paragraph is gone; same chrome + title as the QuickCraft save prompt).
     Swal.fire({
-      title: '<strong>Save this JD as your latest?</strong>',
-      html:
-        'Your Vault JD Storage keeps up to 10 job descriptions — this one is ' +
-        'not saved yet. (Stores up to 10)',
+      title: '<strong>Save this JD to Vault JD Storage?</strong>',
       icon: 'question',
       color: 'white',
       showCancelButton: true,
-      customClass: {
-        popup: 'bg-moonwalker',
-        title: 'font-[Freeman] !text-[43px]',
-        htmlContainer: 'font-[Braah_One]',
-      },
+      width: COMPACT_SWAL_WIDTH,
+      customClass: COMPACT_SWAL_CLASS,
       confirmButtonText: '<b>Yes, Save</b>',
       cancelButtonText: '<b>No</b>',
     }).then(async (result) => {
@@ -70,6 +67,9 @@ const KarmanOMeter = () => {
           const data = await response.json().catch(() => ({}))
           throw new Error(data?.detail || `JD save failed (HTTP ${response.status})`)
         }
+        // FINAL v2.1 — immediate context sync (same stale-badge fix as Resume
+        // Storage): Vault JD Storage renders correctly without a reload.
+        await refreshVault?.()
         toast.success('JD saved to Vault JD Storage 🦅')
       } catch (error) {
         toast.error(error?.message || 'Could not save this JD to your Vault.')

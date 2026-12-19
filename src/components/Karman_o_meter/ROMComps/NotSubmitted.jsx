@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router'
 import { ROMContext } from '../ROMContext'
 import TitleText from './TitleText'
@@ -39,9 +39,8 @@ const NotSubmitted = (props) => {
   }, [analysis, isReAuditEntry, navigate])
 
   const processing = props.processing ?? false
-  // FINAL v2 — password-manager-style JD autofill popover: opens on textarea
-  // focus ONLY when the user actually has saved Vault JDs.
-  const [jdPopoverOpen, setJdPopoverOpen] = useState(false)
+  // FINAL v2.1 — "Select from Saved ▾" header dropdown (the old focus-triggered
+  // bottom popover is gone); the component renders nothing while empty.
   const savedJDs = Array.isArray(props.savedJDs) ? props.savedJDs : []
 
   return (
@@ -73,37 +72,29 @@ const NotSubmitted = (props) => {
             </div>
 
             <div className='flex flex-col gap-2'>
-              <label
-                htmlFor='jobDescription'
-                className='text-xs font-semibold uppercase tracking-widest text-slate-400'
-              >
-                2 · Paste the job description
-              </label>
-              <div
-                className='relative'
-                onFocus={() => {
-                  if (savedJDs.length > 0) setJdPopoverOpen(true)
-                }}
-              >
-                <TextAreaEntry
-                  placeholder='Paste your job description here...'
-                  className='h-44'
-                  id='jobDescription'
-                  value={props.jobDescription}
-                  onChange={(event) => props.setJobDescription(event.target.value)}
-                  autoFocus={!!location.state?.focusJd}
+              {/* FINAL v2.1 — compact "Select from Saved ▾" dropdown aligned
+                  with the section heading (right side); the bottom focus
+                  popover is gone. */}
+              <div className='flex items-center justify-between gap-3'>
+                <label
+                  htmlFor='jobDescription'
+                  className='text-xs font-semibold uppercase tracking-widest text-slate-400'
+                >
+                  2 · Paste the job description
+                </label>
+                <SavedJDsPopover
+                  savedJDs={savedJDs}
+                  onSelect={(text) => props.setJobDescription(text)}
                 />
-                {jdPopoverOpen && savedJDs.length > 0 && (
-                  <SavedJDsPopover
-                    savedJDs={savedJDs}
-                    onSelect={(text) => {
-                      props.setJobDescription(text)
-                      setJdPopoverOpen(false)
-                    }}
-                    onClose={() => setJdPopoverOpen(false)}
-                  />
-                )}
               </div>
+              <TextAreaEntry
+                placeholder='Paste your job description here...'
+                className='h-44'
+                id='jobDescription'
+                value={props.jobDescription}
+                onChange={(event) => props.setJobDescription(event.target.value)}
+                autoFocus={!!location.state?.focusJd}
+              />
             </div>
 
             <button

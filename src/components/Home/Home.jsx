@@ -9,7 +9,8 @@ import { useAuth } from '../Auth/AuthContext'
 const Home = () => {
   // Subphase 2A — "Create Resume" mode chooser (QuickCraft vs Manual Builder).
   // Both Home CTAs open this modal instead of navigating straight to the
-  // builder; the Manual option keeps the "Load previous progress?" gate.
+  // builder; the Manual option opens the bare builder (blank slate — saved
+  // resumes now load from Vault Resume Storage, the startup prompt is gone).
   // FINAL v2 — signed-in users instead land on Vault Resume Storage
   // (/vault?tab=resumes&mode=create): the "+ Create Blank Resume" action card
   // (Blank Manual / QuickCraft) lives there, alongside their saved resumes.

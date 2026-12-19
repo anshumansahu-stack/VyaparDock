@@ -1,51 +1,24 @@
-// FINAL v2 — "💾 Save to Vault (Max 10)" — snapshots the LIVE form JSON +
-// selected template into the Master Vault Resume Storage bucket
-// (POST /api/vault/artifacts/resume). Rendered next to the PDF download in
-// the builder's Stepper (final step) and the view_form top action bar. The
-// backend enforces the max-10 newest-first FIFO cap; re-saving the same
-// label refreshes the snapshot instead of duplicating it.
-import { useContext, useState } from 'react'
-import { toast } from 'react-toastify'
+// FINAL v2.1 — "💾 Save Resume" (builder edition) — snapshots the LIVE form
+// JSON + selected template into the Master Vault Resume Storage bucket via the
+// SHARED useSaveResumeToVault pipeline (compact label prompt → POST
+// /api/vault/artifacts/resume → refreshVault → "Resume saved to Vault" toast).
+// Rendered next to the PDF download in the builder's Stepper (final step) and
+// in the /view_form top action bar; QuickCraft's toolbar button uses the same
+// hook with the assembled canvas draft. The backend enforces the max-10
+// newest-first FIFO cap; re-saving the same label refreshes the snapshot.
+import { useContext } from 'react'
 import { DataContext } from '../../DataContext'
-import { useAuth } from '../../../Auth/AuthContext'
-import { VAULT_ARTIFACT_RESUME_ENDPOINT } from '../../../../config'
+import { useSaveResumeToVault } from '../../../Vault/useSaveResumeToVault'
 
 const SaveToVaultButton = ({ className = '' }) => {
   const { methods, selectedTemplate } = useContext(DataContext) || {}
-  const { authStatus } = useAuth()
-  const [saving, setSaving] = useState(false)
+  const { saveResume, saving } = useSaveResumeToVault()
 
-  const handleSave = async () => {
-    if (saving || !methods) return
-    if (authStatus !== 'authenticated') {
-      toast.warn('Sign in with Google to save resumes to your Master Vault.')
-      return
-    }
-    setSaving(true)
-    try {
-      const label = `Snapshot · ${new Date().toLocaleString()}`
-      const response = await fetch(VAULT_ARTIFACT_RESUME_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          label,
-          template: selectedTemplate || 'classic',
-          resumeData: methods.getValues(),
-        }),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(data?.detail || `Save failed (HTTP ${response.status})`)
-      }
-      const kept = Array.isArray(data?.savedResumes) ? data.savedResumes.length : 10
-      toast.success(`Saved to Vault Resume Storage — ${kept}/10 snapshots kept`)
-    } catch (error) {
-      toast.error(error?.message || 'Could not save this resume to your Vault.')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const handleSave = () =>
+    saveResume({
+      resumeData: methods?.getValues(),
+      template: selectedTemplate || 'classic',
+    })
 
   return (
     <button
@@ -64,7 +37,7 @@ const SaveToVaultButton = ({ className = '' }) => {
           Saving…
         </>
       ) : (
-        '💾 Save to Vault (Max 10)'
+        '💾 Save Resume'
       )}
     </button>
   )

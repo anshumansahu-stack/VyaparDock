@@ -13,10 +13,12 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
+import { useSaveResumeToVault } from '../Vault/useSaveResumeToVault'
 import {
   QUICKCRAFT_HANDOFF_STORAGE_KEY,
   QUICKCRAFT_RESUME_STORAGE_KEY,
 } from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
+import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import {
   QUICK_CRAFT_SECTIONS,
   assembleDraft,
@@ -61,6 +63,13 @@ const QuickCraftWorkspace = () => {
   // JD over via router state ({ jd }) and prefills the modal textarea.
   const savedJDs = Array.isArray(vault?.savedJDs) ? vault.savedJDs : []
   const initialJD = typeof location.state?.jd === 'string' ? location.state.jd : ''
+
+  // FINAL v2.1 — toolbar "Save Resume": snapshots the assembled canonical
+  // create_resume draft (+ template; imageUrl rides inside the draft) into
+  // Vault Resume Storage via the shared pipeline (label prompt → POST →
+  // refreshVault → "Resume saved to Vault" toast).
+  const { saveResume, saving: savingResume } = useSaveResumeToVault()
+  const handleSaveResume = () => saveResume({ resumeData: draft, template })
 
   const commit = useCallback((nextCanvas) => {
     setBoard((state) => ({
@@ -256,7 +265,10 @@ const QuickCraftWorkspace = () => {
       })
     }
     if (added) commit(next)
-    if (added) toast.success(`Garud added ${added} bubble(s) to the canvas`)
+    // FINAL v2.1 — the ONE tiny confirmation toast (the giant matchSummary
+    // paragraph toast is gone from the modal; the populated canvas speaks for
+    // itself — guardrail warnings still ride toast.warn).
+    if (added) toast.success('Garud auto-picked matching vault items')
     if (skipped) toast.info(`${skipped} selected entr(y/ies) skipped (caps / gate / already placed)`)
   }, [canvas, allById, commit])
 
@@ -277,36 +289,28 @@ const QuickCraftWorkspace = () => {
           `<span style='font-size:0.85em;opacity:0.7'>Missing sections are highlighted in the palette.</span>`,
         icon: 'warning',
         color: 'white',
-        customClass: {
-          popup: 'bg-moonwalker',
-          title: 'font-[Freeman] !text-[43px]',
-          htmlContainer: 'font-[Braah_One]',
-        },
+        width: COMPACT_SWAL_WIDTH,
+        customClass: COMPACT_SWAL_CLASS,
         confirmButtonText: '<b>Got it!</b>',
         confirmButtonColor: '#e11d48',
       })
       return
     }
-    const counts = QUICK_CRAFT_SECTIONS
-      .map((section) => `${section.title}: <b>${(canvas[section.key] || []).length}</b>`)
-      .join(' · ')
-    const imageNote =
-      canvas.image && templateAllowsImage(template) ? ' · 📷 header image included' : ''
+    // FINAL v2.1 — compact dialog: NO white summary body (the per-section
+    // counts + template list are gone). The ONLY body text is the yellow
+    // overflow warning, and only when the resume exceeds one A4 page — a
+    // 1-page resume shows just the title + the two action buttons.
     const result = await Swal.fire({
       title: '<strong>Proceed to the Editor?</strong>',
       html:
-        `<div style='text-align:left;font-size:0.9em'>${counts}<br/>Template: <b>${template}</b>${imageNote}</div>` +
-        (pageCount > 1
-          ? `<p style='color:#fbbf24;font-size:0.85em'>⚠️ The resume overflows to ${pageCount} A4 pages — you can still proceed and trim in the editor.</p>`
-          : ''),
+        pageCount > 1
+          ? `<p style='color:#fbbf24;font-size:0.85em;text-align:center'>⚠️ The resume overflows to ${pageCount} A4 pages — you can still proceed and trim in the editor.</p>`
+          : '',
       icon: 'question',
       color: 'white',
       showCancelButton: true,
-      customClass: {
-        popup: 'bg-moonwalker',
-        title: 'font-[Freeman] !text-[43px]',
-        htmlContainer: 'font-[Braah_One]',
-      },
+      width: COMPACT_SWAL_WIDTH,
+      customClass: COMPACT_SWAL_CLASS,
       confirmButtonText: '<b>⟶ Open in Manual Builder</b>',
       cancelButtonText: '<b>Stay in QuickCraft</b>',
     })
@@ -432,6 +436,8 @@ const QuickCraftWorkspace = () => {
             onRedo={redo}
             onClear={clearCanvas}
             onProceed={handleProceed}
+            onSaveResume={handleSaveResume}
+            savingResume={savingResume}
             onGarud={() => setGarudOpen(true)}
             onRemovePlaced={removePlaced}
             onMovePlaced={movePlaced}

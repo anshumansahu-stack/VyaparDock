@@ -10,7 +10,7 @@
 // successfully" badge. Skill tags are edited as comma-separated strings and
 // sanitized with the frontend canonical rules (tagUtils.js) before the PUT.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../Auth/AuthContext'
@@ -329,7 +329,7 @@ const pageClasses =
   'min-h-[calc(100vh-5rem)] w-full bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]'
 
 const VaultPage = () => {
-  const { user, vault, completion, authStatus, updateVault } = useAuth()
+  const { user, vault, completion, authStatus, updateVault, refreshVault } = useAuth()
   const [draft, setDraft] = useState(() => vaultToDraft(vault))
   const [saving, setSaving] = useState(false)
   const [openSections, setOpenSections] = useState(() => new Set(['personalDetails']))
@@ -364,6 +364,19 @@ const VaultPage = () => {
     setArtifacts(pickArtifacts(vault))
   }
   const [deletingId, setDeletingId] = useState(null)
+
+  // FINAL v2.1 — fresh GET /api/vault on the first authenticated render: the
+  // Resume Storage badge always reflects SERVER truth (artifact saves from the
+  // builder / QuickCraft / Karman already refresh the context through their own
+  // save paths; this mount refresh covers everything else — other tabs,
+  // transient refresh failures, reloads). One-shot ref latch (StrictMode-proof).
+  const mountRefreshRef = useRef(false)
+  useEffect(() => {
+    if (mountRefreshRef.current || authStatus !== 'authenticated') return
+    mountRefreshRef.current = true
+    refreshVault?.()
+    // Intentionally no cleanup: the latch persists on the fiber.
+  }, [authStatus, refreshVault])
 
   const selectTab = (tabId) => {
     setSearchParams({ tab: tabId }, { replace: true })

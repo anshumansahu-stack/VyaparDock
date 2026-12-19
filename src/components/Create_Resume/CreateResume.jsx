@@ -14,7 +14,6 @@ import {
   normalizeSuggestedSkillGroups,
   loadPendingSkillGroups,
   persistPendingSkillGroups,
-  applyTagSanitization,
   collectPendingGarudEntries,
   KARMAN_HANDOFF_STORAGE_KEY,
   QUICKCRAFT_HANDOFF_STORAGE_KEY,
@@ -32,20 +31,6 @@ import {
 
 const RESUME_TEMPLATE_IDS = ['classic', 'modern', 'minimal']
 
-// Pure helper (module scope so the load-gate effect can reference it without
-// re-creating it every render — the react-hooks exhaustive-deps rule only
-// stays quiet when the dep is stable).
-const checkObjectEmpty = (cacheObject) => {
-  for (const key in cacheObject) {
-    if (Array.isArray(cacheObject[key]) && cacheObject[key].length != 0) {
-      return false;
-    }
-    if (typeof cacheObject[key] === 'string' && cacheObject[key].trim() != '') {
-      return false;
-    }
-  }
-  return true;
-}
 // Components:
 //One div containing Live resume score and form
 // Another div containing page Preview
@@ -128,9 +113,8 @@ const CreateResume = () => {
   // normalizes state AND persists it.
   const [pendingSkillGroups, setPendingSkillGroups] = useState(() => loadPendingSkillGroups() ?? [])
   // useCallback-stable (all deps are module imports / stable setState
-  // setters) so handleResetAllData — and transitively the load-gate effect —
-  // can depend on it without the "dependencies change on every render"
-  // finding.
+  // setters) so handleResetAllData can depend on it without the
+  // "dependencies change on every render" finding.
   const updatePendingSkillGroups = useCallback((groups) => {
     const clean = normalizeSuggestedSkillGroups(groups)
     setPendingSkillGroups(clean)
@@ -272,9 +256,9 @@ const CreateResume = () => {
         }
       }
       // Path B (and the Path-A manual suggestedSkills handoff): the form
-      // hydrates BLANK on first render — the StrictMode-proof load-gate
-      // effect below decides whether saved progress is restored via the
-      // "Load previous progress?" dialog. This resolver NEVER shows a dialog:
+      // hydrates BLANK on first render — FINAL v2.1 removed the startup
+      // "Load previous progress?" load-gate dialog; saved resumes load from
+      // Master Vault → Resume Storage. This resolver NEVER shows a dialog:
       // an awaited Swal.fire inside this async default-values resolver was
       // the root cause of the swallowed Home load dialog — React StrictMode
       // double-invocation produced two concurrent chains whose Swal.fire
@@ -296,9 +280,9 @@ const CreateResume = () => {
   const { formState: { isDirty } } = methods; // or useForm()
 
   // useCallback-stable (both deps are stable: the RHF methods object + the
-  // useCallback'd pool updater) so the once-per-mount load-gate effect can
-  // safely list it without the "dependencies change on every render"
-  // finding.
+  // useCallback'd pool updater) so downstream consumers (the DataContext's
+  // Clear Form handler) can list it without "dependencies change on every
+  // render" findings.
   const handleResetAllData = useCallback(() => {
     //  Wipe out background browser memory storage
     localStorage.removeItem('vyapardock_resume_cache');
@@ -307,7 +291,7 @@ const CreateResume = () => {
     // "Start new" full wipe — also clear the stored Karman audit grounding
     // (JD + extracted resume text) and any stored live-draft prebuilt
     // handoff, so resume progress, JD and Garud state ALL return to a
-    // completely blank slate (Home → "Load previous progress?" = No path).
+    // completely blank slate (the Clear Form / "Start new" path).
     clearStoredResults()
     clearStoredPrebuiltResume()
     setAiDraftMeta({ active: false, warnings: [], iteration: 1, jobDescription: '' })
@@ -461,9 +445,9 @@ const CreateResume = () => {
       // cache AFTER that snapshot was taken) — so manual edits, loaded
       // history and Garud drafts alike went unguarded. The guard is now
       // purely isDirty-driven: any edit arms it, while handleResetAllData
-      // ("No" / Clear Form) and the load-gate resets re-baseline the form
-      // (reset() → isDirty: false) so a blank form never triggers a false
-      // warning — and any edit after those immediately re-arms the blocker.
+      // (Clear Form) re-baselines the form (reset() → isDirty: false) so a
+      // blank form never triggers a false warning — and any edit after it
+      // immediately re-arms the blocker.
       Swal.fire({
         title: 'Unsaved Changes',
         text: 'Do you want to save your changes before leaving?',
@@ -494,124 +478,14 @@ const CreateResume = () => {
     }
   }, [blocker, liveData]);
 
-  // ROUTE-AWARE LOAD GATE (Path B only) — StrictMode-proof home of the
-  // "Load previous progress?" dialog, moved OUT of the RHF async
-  // default-values resolver (getCachedData). An awaited Swal.fire inside
-  // that resolver was double-invoked under React StrictMode: two concurrent
-  // chains called Swal.fire and, SweetAlert2 being a singleton, the second
-  // popup REPLACED the first — resolving the first chain with a
-  // programmatic 'close' dismissal the user never made (the dialog appeared
-  // swallowed/cancelled) while the chains raced on what hydrated the form.
-  // This effect instead:
-  //  • commits to a once-per-fiber decision via loadGateRef — the lock is
-  //    set when we KNOW we are proceeding and is NEVER reset on unmount, so
-  //    StrictMode's immediate unmount/remount sees the lock, skips, and the
-  //    global-DOM Swal can neither be cancelled nor double-fired;
-  //  • skips entirely on Path A arrivals (the Karman handoff owns the entry
-  //    experience — toast + auto-open popover, no load dialog);
-  //  • reads the EXACT saved-draft storage key ('vyapardock_resume_cache')
-  //    and fully parses + sanitizes it BEFORE any reset runs, so the "No"
-  //    wipe can never destroy progress that was never detected.
-  const loadGateRef = useRef(false)
-  useEffect(() => {
-    if (loadGateRef.current) return
-    loadGateRef.current = true
-    if (karmanEntryRef.current?.fromKarman || karmanEntryRef.current?.fromQuickCraft) return
-    const runLoadGate = async () => {
-      try {
-        const saved = localStorage.getItem('vyapardock_resume_cache')
-        const parsedData = saved ? JSON.parse(saved) : {}
-        // Sanitize + capitalize any EXISTING skill tags before the user ever
-        // sees the restore option (same rules the old resolver applied).
-        const sanitizedData = applyTagSanitization(parsedData)
-        if (checkObjectEmpty(sanitizedData)) return
-        const loadConfirmation = await Swal.fire({
-          title: "<strong>Hey, Ive got somethin!</strong>",
-          text: "Load Previous Resume progress save?",
-          color: 'white',
-          customClass: {
-            popup: 'bg-moonwalker',
-            title: 'font-[Freeman] !text-[43px]',
-            htmlContainer: 'font-[Braah_One]'
-          },
-          icon: "info",
-          showCancelButton: true,
-          confirmButtonText: `
-    <b>⟵ Load Form</b>
-  `,
-          cancelButtonText: `
-    <b> Start new ⟶</b>
-  `,
-        })
-        if (loadConfirmation.isConfirmed) {
-          // "Yes": restore the saved CV AND the JD grounding into state —
-          // job_description from the stored Karman audit, when present — so
-          // Garud keeps full context. Garud's notifications deliberately
-          // stay UNREAD: the orb keeps pinging (pending aiStatus entries /
-          // [VERIFY] markers / persisted skill pool come back with the loaded
-          // data) and the popover stays closed (garudAutoOpen never flips on
-          // this path). reset() re-baselines the form (isDirty: false) so
-          // loaded progress is NOT mistaken for unsaved changes.
-          try {
-            const storedResults = JSON.parse(sessionStorage.getItem('karman_results') || 'null')
-            const storedJd =
-              storedResults && typeof storedResults.job_description === 'string'
-                ? storedResults.job_description
-                : ''
-            if (storedJd.trim()) {
-              setAiDraftMeta((prev) => ({
-                ...prev,
-                jobDescription: prev.jobDescription || storedJd,
-              }))
-            }
-          } catch {
-            // sessionStorage unavailable or corrupt — no JD to restore.
-          }
-          methods.reset(sanitizedData)
-          toast.success("Progress restored successfully.");
-        } else if (loadConfirmation.dismiss === Swal.DismissReason.cancel) {
-          // "No" (start new): confirm, then wipe to a completely blank
-          // resume — handleResetAllData's methods.reset(...) re-baselines the
-          // form (isDirty: false), so the blank form never triggers a false
-          // "Save changes?" warning; any later edit re-arms the blocker.
-          const confirmClear = await Swal.fire({
-            title: "<strong>Are you sure?</strong>",
-            text: "You won't be able to revert this!",
-            icon: "warning",
-            color: 'white',
-            customClass: {
-              popup: 'bg-moonwalker',
-              title: 'font-[Freeman] !text-[43px]',
-              htmlContainer: 'font-[Braah_One]'
-            },
-            showCancelButton: true,
-            confirmButtonColor: "#3085d6",
-            cancelButtonColor: "#d33",
-            confirmButtonText: "Yes, delete it!",
-            cancelButtonText: "No, Ill go from here"
-          })
-          if (confirmClear.isConfirmed) {
-            handleResetAllData()
-          } else {
-            methods.reset(sanitizedData)
-          }
-        } else {
-          // Clicked outside the box / pressed esc — same behavior as the
-          // original resolver gate: keep the saved progress loaded.
-          methods.reset(sanitizedData)
-        }
-      } catch {
-        toast.error("Failed to parse local storage.");
-      }
-    }
-    runLoadGate()
-    // Intentionally NO cleanup: StrictMode's immediate unmount/remount must
-    // not cancel the pending Swal (it lives in the global DOM) nor re-fire it
-    // (loadGateRef persists on the same fiber). The lock is only committed
-    // when we are certain we are proceeding to the gate — never "too early"
-    // before a resolved Swal — and re-runs from render churn are skipped by
-    // the lock.
-  }, [methods, handleResetAllData])
+  // FINAL v2.1 — the route-aware "Load previous progress?" load gate is GONE:
+  // no startup SweetAlert, no silent cache restore. A plain /create_resume
+  // arrival (Path B — Home, any other route, refreshes) hydrates BLANK via
+  // getCachedData; saved resumes load exclusively from Master Vault → Resume
+  // Storage ("Load into Editor →"), and starting over is the Stepper's
+  // Clear Form button. (The Karman Path-A + QuickCraft / saved-resume handoffs
+  // hydrate directly through their own one-time storage channels — untouched.)
+
 
   // useEffect(() => { // REMOVE THIS ON TESTING SAVE STATE
   //   // Only save if there is actually data populated to prevent overwriting with nothing

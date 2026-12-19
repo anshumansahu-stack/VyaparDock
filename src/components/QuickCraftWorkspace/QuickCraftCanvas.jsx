@@ -32,6 +32,8 @@ const QuickCraftCanvas = ({
   onRedo,
   onClear,
   onProceed,
+  onSaveResume,
+  savingResume,
   onGarud,
   onRemovePlaced,
   onMovePlaced,
@@ -134,6 +136,25 @@ const QuickCraftCanvas = ({
           className='cursor-pointer rounded-full border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-rose-500/25'
         >
           🧹 Clear Canvas
+        </button>
+        {/* FINAL v2.1 — "Save Resume": snapshots the assembled canvas draft +
+            template into Vault Resume Storage (shared useSaveResumeToVault
+            pipeline — label prompt, max 10, refreshVault badge sync). */}
+        <button
+          type='button'
+          onClick={onSaveResume}
+          disabled={savingResume}
+          title='Snapshot this resume into Vault Resume Storage (max 10, newest first)'
+          className='inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-purple-300/50 bg-purple-500/25 px-3 py-1.5 text-[11px] font-bold text-purple-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-purple-500/40 disabled:pointer-events-none disabled:opacity-50'
+        >
+          {savingResume ? (
+            <>
+              <span className='h-3 w-3 animate-spin rounded-full border-2 border-purple-200/40 border-t-purple-200' />
+              Saving…
+            </>
+          ) : (
+            '💾 Save Resume'
+          )}
         </button>
         <button
           type='button'

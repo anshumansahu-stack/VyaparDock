@@ -3,9 +3,11 @@
 //   • ✍️ Add New JD — paste a fresh JD → POST /api/vault/quickcraft/auto-select
 //     (session cookie → authoritative MongoDB master_vault; body vault
 //     fallback) → deterministically validated selection applied to the canvas
-//     as ONE undoable step → modal closes → non-blocking match-summary toast →
-//     then a SweetAlert "Save this JD to Vault JD Storage?" prompt (Yes → POST
-//     /api/vault/artifacts/jd; identical text bumps the existing entry).
+//     as ONE undoable step → modal closes → then a compact SweetAlert "Save
+//     this JD to Vault JD Storage?" prompt (Yes → POST /api/vault/artifacts/jd;
+//     identical text bumps the existing entry). FINAL v2.1: the giant
+//     match-summary toast is gone — only the tiny workspace confirmation +
+//     guardrail warnings remain.
 //   • 💼 Choose from Saved JDs — a professional custom dropdown listing the
 //     user's latest saved JDs (role/company title, date, 2-line excerpt);
 //     selecting a JD immediately locks it in, auto-closes the modal and runs
@@ -15,7 +17,9 @@
 import { useState } from 'react'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
+import { useAuth } from '../Auth/AuthContext'
 import { QUICKCRAFT_AUTOSELECT_ENDPOINT, VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
+import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 
 const formatWhen = (value) => {
   const date = new Date(value)
@@ -46,6 +50,7 @@ const GarudAutoSelectModal = ({
   savedJDs = [],
   initialJD = '',
 }) => {
+  const { refreshVault } = useAuth()
   const [jobDescription, setJobDescription] = useState(initialJD)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -77,6 +82,9 @@ const GarudAutoSelectModal = ({
         const data = await response.json().catch(() => ({}))
         throw new Error(data?.detail || `JD save failed (HTTP ${response.status})`)
       }
+      // FINAL v2.1 — immediate context sync (same stale-badge fix as Resume
+      // Storage): Vault JD Storage renders correctly without a reload.
+      await refreshVault?.()
       toast.success('JD saved to Vault JD Storage 🦅')
     } catch (fetchError) {
       toast.error(fetchError?.message || 'Could not save this JD to your Vault.')
@@ -86,19 +94,15 @@ const GarudAutoSelectModal = ({
   // Non-intrusive SweetAlert save prompt for NEW (pasted) JDs — fires after
   // the auto-pick succeeds and the modal has closed; never blocks the flow.
   const promptSaveNewJD = (text) => {
+    // FINAL v2.1 — compact dialog: title + Yes/No ONLY (the white explanatory
+    // paragraph is gone; shared compact chrome from swalCompact.js).
     Swal.fire({
       title: '<strong>Save this JD to Vault JD Storage?</strong>',
-      html:
-        'This JD is not saved yet — Vault JD Storage keeps up to 10 job ' +
-        'descriptions (identical text bumps the existing entry to the top).',
       icon: 'question',
       color: 'white',
       showCancelButton: true,
-      customClass: {
-        popup: 'bg-moonwalker',
-        title: 'font-[Freeman] !text-[43px]',
-        htmlContainer: 'font-[Braah_One]',
-      },
+      width: COMPACT_SWAL_WIDTH,
+      customClass: COMPACT_SWAL_CLASS,
       confirmButtonText: '<b>Yes, Save</b>',
       cancelButtonText: '<b>No</b>',
     }).then((result) => {
@@ -128,14 +132,11 @@ const GarudAutoSelectModal = ({
         throw new Error(data?.detail || `Auto-select failed (HTTP ${response.status})`)
       }
       // Locked in — hand the validated selection to the canvas (ONE undoable
-      // step), surface Garud's match summary + guardrail warnings as
-      // non-blocking toasts, then CLOSE the modal immediately.
+      // step), then CLOSE the modal immediately. FINAL v2.1: the giant
+      // matchSummary toast is GONE — the workspace's tiny "Garud auto-picked
+      // matching vault items" confirmation is the only success toast; only
+      // guardrail warnings ride toast.warn.
       onApply?.(data?.selectedIds || {})
-      const summary =
-        typeof data?.matchSummary === 'string' && data.matchSummary.trim()
-          ? data.matchSummary.trim()
-          : 'Garud locked in your best-matching Master Vault entries.'
-      toast.success(`🦅 ${summary}`)
       const warnings = Array.isArray(data?.warnings)
         ? data.warnings.filter((warning) => typeof warning === 'string')
         : []

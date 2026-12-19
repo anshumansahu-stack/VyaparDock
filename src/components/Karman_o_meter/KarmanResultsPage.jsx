@@ -1,4 +1,4 @@
-﻿import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import {
   ROMContext,
@@ -97,12 +97,11 @@ const KarmanResultsPage = () => {
   // Phase 0 — "What-if" simulator computed with the EXACT backend coverage
   // ratio (pipeline/step3_scorer.py::_coverage_score weights the matched
   // share of the required JD skill terms). totalRequired therefore counts
-  // every JD skill term (matched + missing); totalKeywords is defined for
-  // completeness but is NOT part of the backend coverage weighting, so it
-  // stays out of the denominator. Toggling a missing pill moves it into the
-  // matched count: simulatedCoverage = (matchedCount + toggledCount) / totalRequired.
+  // every JD skill term (matched + missing); keyword counts are NOT part of
+  // the backend coverage weighting, so they stay out of the denominator.
+  // Toggling a missing pill moves it into the matched count:
+  // simulatedCoverage = (matchedCount + toggledCount) / totalRequired.
   const totalSkills = matched_skills.length + missing_skills.length
-  const totalKeywords = matched_keywords.length + missing_keywords.length
   const totalRequired = totalSkills
   const toggledCount = toggledSkills.size
   const matchedCount = matched_skills.length + toggledCount
@@ -475,20 +474,17 @@ const KarmanResultsPage = () => {
             </p>
 
             <div className='mt-5 flex flex-col gap-3'>
-              {/* Option A — Enhance using Garud, 🦅 The VyaparBot (highlighted teal/indigo) */}
+              {/* Option A — Enhance using Garud (highlighted teal/indigo).
+                  FINAL v2.1: the green 🦅 THE VYAPARBOT pill badge is gone —
+                  only the clean heading, subtitle and loading state remain. */}
               <button
                 type='button'
                 onClick={handleAutoDraft}
                 disabled={drafting}
                 className='group relative flex flex-col gap-1.5 rounded-2xl border border-teal-400/40 bg-gradient-to-br from-teal-500/20 via-slate-800/60 to-indigo-500/20 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-teal-300/60 hover:shadow-lg hover:shadow-teal-950/40 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
               >
-                <span className='flex flex-wrap items-center gap-2'>
-                  <span className='animate-ai-glow inline-flex items-center rounded-full border border-teal-300/50 bg-teal-400/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-teal-200'>
-                    🦅 The VyaparBot
-                  </span>
-                  <span className='font-[Poppins] text-base font-bold text-white'>
-                    Enhance using Garud
-                  </span>
+                <span className='font-[Poppins] text-base font-bold text-white'>
+                  Enhance using Garud
                 </span>
                 <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
                   Auto-parses your uploaded resume &amp; tailors bullets + missing skills to

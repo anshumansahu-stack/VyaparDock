@@ -6,8 +6,8 @@ import { useNavigate } from 'react-router'
 // backdrop-click dismissal): QuickCraft (visual) vs Manual Builder
 // (step-by-step). The Manual option navigates to the bare /create_resume
 // route, whose index redirect lands on /create_resume/personal_details —
-// the existing "Load previous progress?" SweetAlert gate on arrival is
-// untouched (no handoff flags are set on this path).
+// FINAL v2.1: no startup dialog; the builder hydrates blank (saved resumes
+// load from Master Vault → Resume Storage).
 
 const ModeChooserModal = ({ open, onClose }) => {
   const navigate = useNavigate()
