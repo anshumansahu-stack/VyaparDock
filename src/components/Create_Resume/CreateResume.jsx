@@ -20,6 +20,7 @@ import {
   QUICKCRAFT_RESUME_STORAGE_KEY,
 } from './FormEntry/FEComponents/aiDraftUtils'
 import { API_BASE_URL } from '../../config'
+import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import { serializeResumeToText } from './utils/serializeResume'
 import {
   clearStoredPrebuiltResume,
@@ -563,23 +564,28 @@ const CreateResume = () => {
     toast.info('Print dialog opened — choose "Save as PDF" for a text-selectable, ATS-friendly resume.');
   };
 
-  // Garud (🦅) pre-print tip — dark-themed SweetAlert2 (bg-moonwalker, matching
-  // every other dialog in the builder) that arms the user on Save-as-PDF +
-  // 100% scale; confirming fires the native vector print pipeline.
+  // FINAL v2.1 — pre-download PDF guide (compact 380px dialog, shared
+  // swalCompact chrome): briefly instructs the user to set Paper size A4 ·
+  // Scale 100% (or Default) · Margins Minimum in the browser print dialog —
+  // NO CSS margin overrides (the native vector print pipeline stays intact;
+  // the 194mm @media print rules remain the only print CSS). Confirming
+  // closes the dialog cleanly and fires window.print().
   const showGarudPrintTip = async () => {
     const result = await Swal.fire({
-      title: "<strong>🦅 Print Tip from Garud</strong>",
-      html: `In the print dialog, choose <b>'Save as PDF'</b> and ensure <b>Scale is set to 100% (Default)</b> for crisp A4 margins.`,
-      icon: "info",
+      title: '<strong>Before we print…</strong>',
+      html:
+        `In your browser's print dialog, set:<br/>` +
+        `• <b>Paper size:</b> A4<br/>` +
+        `• <b>Scale:</b> 100% (or Default)<br/>` +
+        `• <b>Margins:</b> Minimum` +
+        `<br/><br/><span style='font-size:0.85em;opacity:0.7'>Then choose <b>Save as PDF</b> for a text-selectable, ATS-friendly resume.</span>`,
+      icon: 'info',
       color: 'white',
-      customClass: {
-        popup: 'bg-moonwalker',
-        title: 'font-[Freeman] !text-[43px]',
-        htmlContainer: 'font-[Braah_One]'
-      },
+      width: COMPACT_SWAL_WIDTH,
+      customClass: COMPACT_SWAL_CLASS,
       showCancelButton: true,
-      confirmButtonText: `<b>Print / Save PDF →</b>`,
-      cancelButtonText: `<b>Cancel</b>`,
+      confirmButtonText: '<b>Continue to Print / Save PDF</b>',
+      cancelButtonText: '<b>Cancel</b>',
     });
     if (result.isConfirmed) {
       // Wait 150ms so the modal DOM fully unmounts before window.print() —

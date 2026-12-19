@@ -8,7 +8,7 @@ import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 import FormDiv from '../../../FormElements/Containers/FormDiv'
 import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
-import EnhanceOneLinerButton from '../EnhanceOneLinerButton'
+import OneLineDescriptionBox from '../../../../common/OneLineDescriptionBox'
 
 const AchievementsAndCertifications = () => {
   const { methods, onSubmit, } = useContext(DataContext)
@@ -49,27 +49,32 @@ const AchievementsAndCertifications = () => {
                   }
                 }}
               ></TextEntry>
-              {/* FINAL v2.1 — the ONLY AI action on this card: a one-liner sharpener
-                  placed directly above the description field (this card's fields are
-                  placeholder-driven — there is no separate label row). */}
-              <div className='flex w-full items-center'>
-                <EnhanceOneLinerButton
-                  apiSection='achievements'
-                  formSection='achievementsandcertifications'
-                  fieldKey='achdesc'
-                  index={index}
-                />
-              </div>
-              <TextEntry
+              {/* FINAL v2.1 — reusable one-liner box: crisp single-line input +
+                  integrated ✨ Enhance One-Liner (refine-entry, enhance_oneliner)
+                  + bounded 5-step undo (this card is placeholder-driven — no
+                  separate label row). RHF contract preserved exactly. */}
+              <OneLineDescriptionBox
                 item={`achievementsandcertifications.${index}.achdesc`}
-                placeholder='Describe your Achievement:'
-                register={methods.register}
-                formState={methods.formState}
                 control={methods.control}
+                formState={methods.formState}
                 validation={{
                   required: "Description is required!",
                   minLength: { value: 10, message: "Please provide more detail (at least 10 characters)" },
                   maxLength: { value: 300, message: "Must be under 300 characters" }
+                }}
+                placeholder='Describe your Achievement:'
+                apiSection='achievements'
+                fieldKey='achdesc'
+                getEntry={() => methods.getValues(`achievementsandcertifications.${index}`)}
+                onRefined={(patch) => {
+                  Object.entries(patch).forEach(([key, value]) =>
+                    methods.setValue(`achievementsandcertifications.${index}.${key}`, value, { shouldDirty: true, shouldTouch: true })
+                  )
+                  try {
+                    localStorage.setItem('vyapardock_resume_cache', JSON.stringify(methods.getValues()))
+                  } catch {
+                    // storage may be unavailable; ignore
+                  }
                 }}
               />
               <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />

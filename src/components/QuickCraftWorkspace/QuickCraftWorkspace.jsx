@@ -49,6 +49,15 @@ const QuickCraftWorkspace = () => {
   }))
   const [template, setTemplate] = useState('classic')
   const [garudOpen, setGarudOpen] = useState(false)
+  // FINAL v2.1 — in-flight auto-select flag: while a JD is being processed the
+  // top Garud AI bubble (left column) carries the spinner + status and every
+  // Garud re-entry point (bubble + toolbar) is locked until the selection
+  // populates the canvas.
+  const [garudProcessing, setGarudProcessing] = useState(false)
+  const openGarudModal = () => {
+    if (garudProcessing) return
+    setGarudOpen(true)
+  }
   const [highlightMissing, setHighlightMissing] = useState(false)
   const [pageCount, setPageCount] = useState(1)
   const sheetWrapRef = useRef(null)
@@ -403,16 +412,25 @@ const QuickCraftWorkspace = () => {
   const canRedo = future.length > 0
 
   // --- Split-screen workspace: 1/3 palette + 2/3 canvas ---
+  // FINAL v2.1 — viewport-fitted layout: on desktop the whole workspace locks
+  // to the height remaining below the navbar (lg:h-[calc(100vh-5rem)] +
+  // overflow-hidden — matching the app's established navbar offset), so there
+  // is ZERO outer page scrolling and no dead space below the panels. The left
+  // column scrolls its own bubble list (h-full min-h-0 overflow-y-auto inside
+  // QuickCraftPalette); the right column is a fixed toolbar + flex-1 scrollable
+  // A4 canvas (see QuickCraftCanvas). Mobile keeps the natural stacked flow.
   return (
-    <div className={`${PAGE_CLASS} flex flex-col`}>
-      <div className='flex w-full flex-1 flex-col gap-4 px-4 py-4 lg:h-[calc(100vh-5rem)] lg:flex-row lg:overflow-hidden lg:px-6'>
+    <div className={`${PAGE_CLASS} flex flex-col lg:h-[calc(100vh-5rem)] lg:overflow-hidden`}>
+      <div className='flex w-full flex-1 flex-col gap-4 px-4 py-4 lg:min-h-0 lg:flex-row lg:px-6'>
         {/* Left column (w-1/3 on desktop) — tap-to-drop Master Vault bubbles */}
-        <aside className='w-full lg:w-1/3 lg:min-h-0'>
+        <aside className='w-full lg:w-1/3 lg:h-full lg:min-h-0'>
           <QuickCraftPalette
             bubblesBySection={bubblesBySection}
             canvas={canvas}
             template={template}
             highlightMissing={highlightMissing}
+            garudProcessing={garudProcessing}
+            onGarud={openGarudModal}
             onToggleBubble={toggleBubble}
             onImageFile={handleImageFile}
             onRemoveImage={removeImage}
@@ -420,8 +438,10 @@ const QuickCraftWorkspace = () => {
           />
         </aside>
 
-        {/* Right column (w-2/3 on desktop) — toolbar + live A4 canvas */}
-        <main className='no-scrollbar w-full lg:w-2/3 lg:min-h-0 lg:overflow-y-auto'>
+        {/* Right column (w-2/3 on desktop) — fixed toolbar + scrollable canvas
+            (the column itself never scrolls; QuickCraftCanvas owns the
+            flex-1 min-h-0 overflow-y-auto page viewport) */}
+        <main className='w-full lg:w-2/3 lg:h-full lg:min-h-0 lg:flex lg:flex-col'>
           <QuickCraftCanvas
             canvas={canvas}
             draft={draft}
@@ -438,7 +458,8 @@ const QuickCraftWorkspace = () => {
             onProceed={handleProceed}
             onSaveResume={handleSaveResume}
             savingResume={savingResume}
-            onGarud={() => setGarudOpen(true)}
+            garudBusy={garudProcessing}
+            onGarud={openGarudModal}
             onRemovePlaced={removePlaced}
             onMovePlaced={movePlaced}
           />
@@ -452,6 +473,7 @@ const QuickCraftWorkspace = () => {
         vault={vault}
         currentCanvasIds={currentCanvasIds(canvas)}
         onApply={applyGarudSelection}
+        onProcessingChange={setGarudProcessing}
         savedJDs={savedJDs}
         initialJD={initialJD}
       />

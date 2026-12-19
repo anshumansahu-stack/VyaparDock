@@ -34,6 +34,7 @@ const QuickCraftCanvas = ({
   onProceed,
   onSaveResume,
   savingResume,
+  garudBusy,
   onGarud,
   onRemovePlaced,
   onMovePlaced,
@@ -126,9 +127,18 @@ const QuickCraftCanvas = ({
         <button
           type='button'
           onClick={onGarud}
-          className='cursor-pointer rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/35'
+          disabled={garudBusy}
+          title={garudBusy ? 'Garud is processing a JD — wait for the canvas to populate' : undefined}
+          className='cursor-pointer rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/35 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0'
         >
-          ✨ Garud JD Auto-Pick
+          {garudBusy ? (
+            <span className='inline-flex items-center gap-1.5'>
+              <span className='h-3 w-3 animate-spin rounded-full border-2 border-emerald-200/40 border-t-emerald-200' />
+              Garud AI…
+            </span>
+          ) : (
+            '✨ Garud JD Auto-Pick'
+          )}
         </button>
         <button
           type='button'
@@ -165,23 +175,30 @@ const QuickCraftCanvas = ({
         </button>
       </div>
 
-      {/* ---- Live A4 canvas (smooth internal scroll inside the bounded page box) ---- */}
-      <div ref={sheetWrapRef} className='mx-auto mt-3 w-full max-w-[794px]'>
-        <div className='relative aspect-[794/1123] w-full overflow-hidden rounded-md bg-white shadow-2xl ring-2 ring-transparent'>
-          <DataContext.Provider value={previewContext}>
-            <Page className='h-full! min-h-0! overflow-y-auto! scroll-smooth!' />
-          </DataContext.Provider>
-          {canvasIsEmpty && (
-            <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 p-6 text-center'>
-              <span className='text-2xl' aria-hidden='true'>🎯</span>
-              <p className='text-sm font-bold text-slate-700'>Tap palette bubbles to build your resume</p>
-              <p className='max-w-[26rem] text-xs text-slate-500'>
-                Tap an available bubble to add it — Personal Details goes first,
-                then Education, Experience, Projects, Skills, POR and Achievements.
-                Tap a placed bubble (or the ✕ below) to remove it.
-              </p>
-            </div>
-          )}
+      {/* ---- Live A4 canvas — FINAL v2.1 viewport-fitted layout: the toolbar
+             above stays FIXED, this area is the scrollable page viewport
+             (flex-1 min-h-0 overflow-y-auto) filling the full remaining column
+             height. sheetWrapRef stays on the A4 wrapper so the workspace's
+             overflow measurement (wrapper clientHeight = the page-box height)
+             is unchanged. ---- */}
+      <div className='no-scrollbar mt-3 w-full flex-1 min-h-0 overflow-y-auto scroll-smooth'>
+        <div ref={sheetWrapRef} className='mx-auto w-full max-w-[794px]'>
+          <div className='relative aspect-[794/1123] w-full overflow-hidden rounded-md bg-white shadow-2xl ring-2 ring-transparent'>
+            <DataContext.Provider value={previewContext}>
+              <Page className='h-full! min-h-0! overflow-y-auto! scroll-smooth!' />
+            </DataContext.Provider>
+            {canvasIsEmpty && (
+              <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 p-6 text-center'>
+                <span className='text-2xl' aria-hidden='true'>🎯</span>
+                <p className='text-sm font-bold text-slate-700'>Tap palette bubbles to build your resume</p>
+                <p className='max-w-[26rem] text-xs text-slate-500'>
+                  Tap an available bubble to add it — Personal Details goes first,
+                  then Education, Experience, Projects, Skills, POR and Achievements.
+                  Tap a placed bubble (or the ✕ below) to remove it.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

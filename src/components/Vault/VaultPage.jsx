@@ -27,6 +27,7 @@ import JDStorageTab from './JDStorageTab'
 import ProjectIngestPanel from './ProjectIngestPanel'
 import ResumeStorageTab from './ResumeStorageTab'
 import VaultEnhanceButton from './VaultEnhanceButton'
+import OneLineDescriptionBox from '../common/OneLineDescriptionBox'
 
 // The exact 13-key create_resume personalDetails schema (labels mirror the
 // builder's PersonalDetails step).
@@ -153,12 +154,14 @@ const CURRENT_END_DATE_SECTIONS = new Set([
   'responsibilities',
 ])
 
-// FINAL v2 polish — per-entry AI enhancement config (POST /api/resume/refine-
-// entry via VaultEnhanceButton). Professional Experience + Projects get the
-// bullet organizer's balanced default ('moderate' — 2-3 crisp ATS bullets
-// preserving every fact/number); Positions of Responsibility + Achievements &
-// Certifications get the 1-2 line 'enhance_oneliner' sharpener. fieldKey =
-// the description field the backend refines (guardrail-validated, zero
+// FINAL v2.1 — per-entry AI enhancement wiring. Professional Experience +
+// Projects keep the standalone VaultEnhanceButton bullet organizer ('moderate'
+// — 2-3 crisp ATS bullets preserving every fact/number). The POR + AOC
+// one-liner sharpener now lives INSIDE the shared OneLineDescriptionBox (the
+// crisp single-line input + integrated ✨ Enhance One-Liner + bounded undo —
+// the exact /create_resume UX), so ENHANCE_CONFIG shrinks to the two moderate
+// sections and ONE_LINER_CONFIG maps the two one-liner sections for the box.
+// Both ride POST /api/resume/refine-entry (guardrail-validated, zero
 // hallucination — facts/numbers preserved, fabricated metrics stripped).
 const ENHANCE_CONFIG = {
   experiences: {
@@ -175,19 +178,16 @@ const ENHANCE_CONFIG = {
     label: '✨ Enhance with AI',
     hint: 'Organize the description into crisp ATS bullets — facts & numbers preserved',
   },
+}
+
+const ONE_LINER_CONFIG = {
   responsibilities: {
     apiSection: 'positionsOfResponsibility',
     fieldKey: 'posdescription',
-    mode: 'enhance_oneliner',
-    label: '✨ Enhance One-Liner',
-    hint: 'Sharpen into 1-2 crisp lines — every fact & number preserved',
   },
   achievements: {
     apiSection: 'achievements',
     fieldKey: 'achdesc',
-    mode: 'enhance_oneliner',
-    label: '✨ Enhance One-Liner',
-    hint: 'Sharpen into 1-2 crisp lines — every fact & number preserved',
   },
 }
 
@@ -750,18 +750,46 @@ const VaultPage = () => {
                       ✕ Delete
                     </button>
                     <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                      {section.fields.map((field) => (
-                        <FieldControl
-                          key={field.key}
-                          field={field}
-                          value={item[field.key]}
-                          // v1 invariant: a current entry's endDate locks to "Present"
-                          disabled={field.key === 'endDate' && Boolean(item.isCurrent)}
-                          onChange={(value) =>
-                            setEntryField(section.key, index, field.key, value)
-                          }
-                        />
-                      ))}
+                      {section.fields.map((field) => {
+                        const oneLiner = ONE_LINER_CONFIG[section.key]
+                        // FINAL v2.1 — POR/AOC descriptions render through the
+                        // shared OneLineDescriptionBox (crisp single-line input +
+                        // integrated ✨ Enhance One-Liner + bounded undo) — the
+                        // exact same UX as /create_resume.
+                        if (oneLiner && field.key === oneLiner.fieldKey) {
+                          return (
+                            <OneLineDescriptionBox
+                              key={field.key}
+                              className='sm:col-span-2'
+                              label={field.label}
+                              value={item[field.key]}
+                              onChange={(next) =>
+                                setEntryField(section.key, index, field.key, next)
+                              }
+                              apiSection={oneLiner.apiSection}
+                              fieldKey={oneLiner.fieldKey}
+                              getEntry={() => item}
+                              onRefined={(patch) =>
+                                Object.entries(patch).forEach(([key, value]) =>
+                                  setEntryField(section.key, index, key, value)
+                                )
+                              }
+                            />
+                          )
+                        }
+                        return (
+                          <FieldControl
+                            key={field.key}
+                            field={field}
+                            value={item[field.key]}
+                            // v1 invariant: a current entry's endDate locks to "Present"
+                            disabled={field.key === 'endDate' && Boolean(item.isCurrent)}
+                            onChange={(value) =>
+                              setEntryField(section.key, index, field.key, value)
+                            }
+                          />
+                        )
+                      })}
                     </div>
                     {/* FINAL v2 polish — per-entry AI enhancement (per-button
                         spinner, error toast, guardrail warnings, one-click

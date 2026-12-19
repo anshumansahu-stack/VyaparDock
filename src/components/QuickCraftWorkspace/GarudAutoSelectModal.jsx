@@ -3,11 +3,13 @@
 //   • ✍️ Add New JD — paste a fresh JD → POST /api/vault/quickcraft/auto-select
 //     (session cookie → authoritative MongoDB master_vault; body vault
 //     fallback) → deterministically validated selection applied to the canvas
-//     as ONE undoable step → modal closes → then a compact SweetAlert "Save
-//     this JD to Vault JD Storage?" prompt (Yes → POST /api/vault/artifacts/jd;
-//     identical text bumps the existing entry). FINAL v2.1: the giant
-//     match-summary toast is gone — only the tiny workspace confirmation +
-//     guardrail warnings remain.
+//     as ONE undoable step. FINAL v2.1: BOTH paths LOCK IN and CLOSE the modal
+//     IMMEDIATELY — the in-flight status lives in the left column's top Garud
+//     AI bubble (spinner + "Processing JD with Garud AI...") until the canvas
+//     populates. On success a compact SweetAlert "Save this JD to Vault JD
+//     Storage?" prompt may follow (Yes → POST /api/vault/artifacts/jd;
+//     identical text bumps the existing entry). The giant match-summary toast
+//     is gone — only the tiny workspace confirmation + guardrail warnings.
 //   • 💼 Choose from Saved JDs — a professional custom dropdown listing the
 //     user's latest saved JDs (role/company title, date, 2-line excerpt);
 //     selecting a JD immediately locks it in, auto-closes the modal and runs
@@ -47,6 +49,7 @@ const GarudAutoSelectModal = ({
   vault,
   currentCanvasIds,
   onApply,
+  onProcessingChange,
   savedJDs = [],
   initialJD = '',
 }) => {
@@ -120,6 +123,13 @@ const GarudAutoSelectModal = ({
     }
     setLoading(true)
     setError('')
+    // FINAL v2.1 — LOCK IN and CLOSE the modal immediately: the in-flight
+    // status moves to the left column's top Garud AI bubble (the workspace's
+    // garudProcessing state — spinner + "Processing JD with Garud AI...") and
+    // stays there until the selection populates the canvas.
+    onProcessingChange?.(true)
+    onClose?.()
+    setJobDescription('')
     try {
       const response = await fetch(QUICKCRAFT_AUTOSELECT_ENDPOINT, {
         method: 'POST',
@@ -131,24 +141,21 @@ const GarudAutoSelectModal = ({
       if (!response.ok) {
         throw new Error(data?.detail || `Auto-select failed (HTTP ${response.status})`)
       }
-      // Locked in — hand the validated selection to the canvas (ONE undoable
-      // step), then CLOSE the modal immediately. FINAL v2.1: the giant
-      // matchSummary toast is GONE — the workspace's tiny "Garud auto-picked
-      // matching vault items" confirmation is the only success toast; only
-      // guardrail warnings ride toast.warn.
+      // Hand the validated selection to the canvas (ONE undoable step). The
+      // workspace's tiny "Garud auto-picked matching vault items" confirmation
+      // is the only success toast; only guardrail warnings ride toast.warn.
       onApply?.(data?.selectedIds || {})
       const warnings = Array.isArray(data?.warnings)
         ? data.warnings.filter((warning) => typeof warning === 'string')
         : []
       warnings.forEach((warning) => toast.warn(`⚠️ ${warning}`))
       if (source === 'new') promptSaveNewJD(jd)
-      setJobDescription('')
-      onClose?.()
     } catch (fetchError) {
-      setError(fetchError?.message || 'Garud auto-select failed')
+      // The modal is already closed — the failure rides the error toast.
       toast.error(fetchError?.message || 'Garud auto-select failed')
       console.error('[QuickCraft] Garud auto-select failed:', fetchError)
     } finally {
+      onProcessingChange?.(false)
       setLoading(false)
     }
   }

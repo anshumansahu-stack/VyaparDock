@@ -8,13 +8,12 @@ import MainForm from '../../../FormElements/Containers/MainForm'
 import FormTitle from '../../../FormElements/FormAuxiliaries/FormTitle'
 import DateEntry from '../../../FormElements/EntryFields/DateEntry'
 import { DataContext } from '../../../DataContext'
-import TextAreaEntry from '../../../FormElements/EntryFields/TextAreaEntry'
 import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
-import EnhanceOneLinerButton from '../EnhanceOneLinerButton'
+import OneLineDescriptionBox from '../../../../common/OneLineDescriptionBox'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -186,30 +185,35 @@ const PositionsOfResponsibility = () => {
                         </FormDiv>
 
                         <DescriptionContainer>
-                            <div className='flex w-full flex-wrap items-center gap-3'>
-                                <FormLabel label="Description:" ></FormLabel>
-                                {/* FINAL v2.1 — the ONLY AI action on this card: a one-liner
-                                    sharpener beside the description label. */}
-                                <EnhanceOneLinerButton
-                                    apiSection='positionsOfResponsibility'
-                                    formSection='responsibilities'
-                                    fieldKey='posdescription'
-                                    index={index}
-                                />
-                            </div>
-                            <TextAreaEntry
+                            <FormLabel label="Description:" ></FormLabel>
+                            {/* FINAL v2.1 — reusable one-liner box: crisp single-line input +
+                                integrated ✨ Enhance One-Liner (refine-entry, enhance_oneliner)
+                                + bounded 5-step undo. The RHF contract is preserved exactly
+                                (Controller + FormError + identical validation rules). */}
+                            <OneLineDescriptionBox
                                 item={`responsibilities.${index}.posdescription`}
-                                placeholder='Describe your position...'
-                                childclassName='h-30'
-                                register={methods.register}
-                                formState={methods.formState}
                                 control={methods.control}
+                                formState={methods.formState}
                                 validation={{
                                     required: "Position description is required",
                                     minLength: { value: 20, message: "Please provide more detail (at least 20 characters)" },
                                     maxLength: { value: 1000, message: "Must be under 1000 characters" }
                                 }}
-                            ></TextAreaEntry>
+                                placeholder='Describe your position...'
+                                apiSection='positionsOfResponsibility'
+                                fieldKey='posdescription'
+                                getEntry={() => methods.getValues(`responsibilities.${index}`)}
+                                onRefined={(patch) => {
+                                    Object.entries(patch).forEach(([key, value]) =>
+                                        methods.setValue(`responsibilities.${index}.${key}`, value, { shouldDirty: true, shouldTouch: true })
+                                    )
+                                    try {
+                                        localStorage.setItem('vyapardock_resume_cache', JSON.stringify(methods.getValues()))
+                                    } catch {
+                                        // storage may be unavailable; ignore
+                                    }
+                                }}
+                            />
                         </DescriptionContainer>
 
                         {fields.length > 1 && <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />}
