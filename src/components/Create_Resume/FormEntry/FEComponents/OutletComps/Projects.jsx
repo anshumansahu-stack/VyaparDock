@@ -15,8 +15,7 @@ import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import TagInput from '../../../FormElements/EntryFields/TagInput'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
-import GarudFieldButton from '../GarudFieldButton'
-import EntryRefineBar from '../EntryRefineBar'
+import EnhanceWithGarudMenu from '../EnhanceWithGarudMenu'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -103,8 +102,6 @@ const Projects = () => {
 
                 return ( // Main form logic
                     <ObjectContainer key={field.id}>
-                        {/* Subphase 2E — per-entry granular AI refinement (Detailed | Moderate | Brief). */}
-                        <EntryRefineBar apiSection='projects' formSection='projects' index={index} variant='triple' />
                         {/* Single-column slate glass card: every project field flows in one
                             logical top-to-bottom order inside a single FormDiv — the legacy
                             split left/right FormDiv columns are gone. */}
@@ -172,10 +169,12 @@ const Projects = () => {
                         <DescriptionContainer>
                             <div className='flex w-full flex-wrap items-center gap-3'>
                                 <FormLabel label="Project Description:" ></FormLabel>
-                                <GarudFieldButton
-                                    sectionKey='projects'
+                                {/* FINAL v2.1 — ONE compact Garud action beside the label (replaces
+                                    both the old top-of-card refine bar and the v1 refine button). */}
+                                <EnhanceWithGarudMenu
+                                    apiSection='projects'
+                                    formSection='projects'
                                     fieldKey='projectdescription'
-                                    sectionLabel='Projects'
                                     index={index}
                                 />
                             </div>

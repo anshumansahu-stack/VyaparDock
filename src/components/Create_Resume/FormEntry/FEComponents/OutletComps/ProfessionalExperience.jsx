@@ -14,8 +14,7 @@ import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
-import GarudFieldButton from '../GarudFieldButton'
-import EntryRefineBar from '../EntryRefineBar'
+import EnhanceWithGarudMenu from '../EnhanceWithGarudMenu'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -110,8 +109,6 @@ const ProfessionalExperience = () => {
 
         return ( // Main form logic
           <ObjectContainer key={field.id} >
-            {/* Subphase 2E — per-entry granular AI refinement (Detailed | Moderate | Brief). */}
-            <EntryRefineBar apiSection='experiences' formSection='experiences' index={index} variant='triple' />
             {/* Single-column slate glass card: every experience field flows in one
                 logical top-to-bottom order inside a single FormDiv — the legacy
                 split left/right FormDiv columns are gone. */}
@@ -230,10 +227,12 @@ const ProfessionalExperience = () => {
             <DescriptionContainer>
               <div className='flex w-full flex-wrap items-center gap-3'>
                 <FormLabel label="Job Description:" ></FormLabel>
-                <GarudFieldButton
-                  sectionKey='experiences'
+                {/* FINAL v2.1 — ONE compact Garud action beside the label (replaces
+                    both the old top-of-card refine bar and the v1 refine button). */}
+                <EnhanceWithGarudMenu
+                  apiSection='experiences'
+                  formSection='experiences'
                   fieldKey='jobdescription'
-                  sectionLabel='Professional Experience'
                   index={index}
                 />
               </div>

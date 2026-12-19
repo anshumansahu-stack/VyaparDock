@@ -717,3 +717,27 @@
 	• **Create Resume entry routing:** Home CTAs route signed-in users to /vault?tab=resumes&mode=create (the "+ Create Blank Resume" card + saved grid); guests keep the ModeChooserModal. The navbar Create Resume dropdown gains a "🗂️ Resume Storage" primary option (same target) while QuickCraft + Manual stay direct options.
 	• **Pre-existing lint cleanup (zero behavior change):** removed unused React default imports (Stepper/Home/KarmanOMeter/NotSubmitted), the unused FormProvider import + the fully-unused register/handleSubmit/watch/errors/touchedFields/clearErrors destructure in CreateResume.jsx — so every file touched this subphase lints with ZERO errors (the 2 Stepper exhaustive-deps warnings are pre-existing v1 patterns).
 	• **Verification:** `npm run build` exit 0 (✓ ~1.5s; only the pre-existing chunk-size advisory). ESLint over all 15 created/modified files: **exit 0 — ZERO errors**. Backend counterpart: the artifact buckets + 4 endpoints + Step 16 (`pipeline/test.py` Steps 1–16 and `test_api.py` both exit 0 — see `VyaparDock_Backend/CHANGELOG.md` [2026-12-19] FINAL v2 Master Vault extension entry).
+[2026-12-19] - Frontend: FINAL v2.1 /create_resume per-entry AI refinement refactor — exact section scoping (Education/Skills stripped), "✨ Enhance with Garud ▾" 6-action dropdown with bounded 5-step Undo/Redo (Experiences/Projects), "✨ Enhance One-Liner" beside the description label (PoR/AOC)
+
+• Files Deleted:
+	• src/components/Create_Resume/FormEntry/FEComponents/EntryRefineBar.jsx (superseded by the two new components)
+	• src/components/Create_Resume/FormEntry/FEComponents/GarudFieldButton.jsx (v1 JD-grounded refine button — removed from every label row to eliminate clutter; git history preserves it)
+• Files Created:
+	• src/components/Create_Resume/FormEntry/FEComponents/EnhanceWithGarudMenu.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/EnhanceOneLinerButton.jsx
+• Files Modified:
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/ProfessionalExperience.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/Projects.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/PositionsOfResponsibility.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/AchievementsAndCertifications.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/Education.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/TechnicalSkills.jsx
+	• src/components/Create_Resume/FormEntry/FormEntry.jsx (stale comment + pre-existing unused React import)
+	• src/components/Create_Resume/FormElements/Containers/DescriptionContainer.jsx (stale comment + pre-existing unused React import)
+	• CHANGELOG.md
+• Changes Made:
+	• **Exact section scoping:** ALL AI refine UI removed from the Education + Technical Skills cards (the backend now 422s those sections too). Experiences/Projects lose the top-of-card "AI Refine: Detailed | Moderate | Brief" row; PoR/AOC lose their top-of-card bar.
+	• **"✨ Enhance with Garud ▾" (Experiences + Projects):** ONE compact teal pill directly beside the Job Description / Project Description label (taking over the exact slot the v1 GarudFieldButton occupied) opens a crisp dark dropdown with SIX actions in exact order — ↶ Undo (muted/disabled when its stack is empty, subtle step count "Undo (n)" when not), ↷ Redo, Brief, Detailed, Technical, Plain & Clear (each with a one-line hint). Bounded 5-step per-entry history: every successful enhance pushes the pre-enhancement description onto `past` (oldest dropped past 5) and CLEARS `future`; Undo/Redo move values between the stacks, the dropdown closes on every selection, outside click/tap dismisses it, and the trigger shows a spinner while in flight (menu locked during execution). The four actions POST `brief`/`detailed`/`technical`/`plain_clear` to `POST /api/resume/refine-entry`; backend guardrail warnings ride `toast.warn`; a Garud-reviewed entry flips `aiStatus → 'accepted'` so the finalization gate never blocks a user-initiated refinement; the `vyapardock_resume_cache` draft sync is kept on every mutation.
+	• **"✨ Enhance One-Liner" (PoR + AOC):** ONE compact button directly beside the Description label (on AOC it sits directly above the description field — that card is placeholder-driven with no label row), POSTing `mode: 'enhance_oneliner'`; after an enhancement lands, a subtle inline "↩ Undo (n)" link reverts it (the same bounded 5-step per-entry stack, Undo-only by design — Redo lives in the Garud dropdown).
+	• **Preserved:** the /vault `VaultEnhanceButton` is untouched (its `moderate` calls stay valid via the backward-compatible alias); every v1/v2 flow (QuickCraft handoff, Save-to-Vault snapshots, Karman-o-Meter JD popover, stepper PDF flow) remains 100% intact.
+	• **Verification:** `npm run build` exit 0 (✓ built in ~1.6s; only the pre-existing >500 kB chunk-size advisory). ESLint across all 10 modified/created files: **exit 0 — ZERO errors** (4 pre-existing exhaustive-deps warnings unchanged; 2 pre-existing unused-React-import errors in touched files mechanically removed). Backend counterpart: the new refine-entry mode matrix + Step 17 (`pipeline/test.py` Steps 1–17 and `test_api.py` both exit 0 — see `VyaparDock_Backend/CHANGELOG.md` [2026-12-19] FINAL v2.1 mode-matrix entry).

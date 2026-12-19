@@ -8,7 +8,7 @@ import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 import FormDiv from '../../../FormElements/Containers/FormDiv'
 import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
-import EntryRefineBar from '../EntryRefineBar'
+import EnhanceOneLinerButton from '../EnhanceOneLinerButton'
 
 const AchievementsAndCertifications = () => {
   const { methods, onSubmit, } = useContext(DataContext)
@@ -31,8 +31,6 @@ const AchievementsAndCertifications = () => {
       {fields.map((field, index) => {
         return ( // Main form logic
           <ObjectContainer key={field.id}>
-            {/* Subphase 2E — per-entry granular AI refinement (Enhance One-Liner). */}
-            <EntryRefineBar apiSection='achievements' formSection='achievementsandcertifications' index={index} variant='oneliner' />
             {/* Single-column slate glass card: achievement title stacks above
                 its description — zero horizontal overflow in the 50/50 pane. */}
             <FormDiv>
@@ -51,6 +49,17 @@ const AchievementsAndCertifications = () => {
                   }
                 }}
               ></TextEntry>
+              {/* FINAL v2.1 — the ONLY AI action on this card: a one-liner sharpener
+                  placed directly above the description field (this card's fields are
+                  placeholder-driven — there is no separate label row). */}
+              <div className='flex w-full items-center'>
+                <EnhanceOneLinerButton
+                  apiSection='achievements'
+                  formSection='achievementsandcertifications'
+                  fieldKey='achdesc'
+                  index={index}
+                />
+              </div>
               <TextEntry
                 item={`achievementsandcertifications.${index}.achdesc`}
                 placeholder='Describe your Achievement:'

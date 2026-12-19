@@ -14,7 +14,6 @@ import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import SuggestionEntry from '../../../FormElements/TextFields/SuggestionText'
 import FormSubSubDiv from '../../../FormElements/Containers/FormSubSubDiv'
-import EntryRefineBar from '../EntryRefineBar'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -107,8 +106,6 @@ const Education = () => {
 
         return ( // Main form logic
           <ObjectContainer key={field.id}>
-            {/* Subphase 2E — per-entry granular AI refinement (Detailed | Moderate | Brief). */}
-            <EntryRefineBar apiSection='education' formSection='education' index={index} variant='triple' />
             {/* Single-column slate glass card: every education field flows in one
                 logical top-to-bottom order inside a single FormDiv — the legacy
                 split left/right FormDiv columns are gone. */}

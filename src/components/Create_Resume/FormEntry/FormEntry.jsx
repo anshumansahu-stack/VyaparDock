@@ -1,4 +1,4 @@
-import React, { useContext } from 'react'
+import { useContext } from 'react'
 import LiveScore from './FEComponents/LiveScore'
 import { Outlet } from 'react-router'
 import { useLocation } from 'react-router'
@@ -14,7 +14,7 @@ import { countVerifyTokens } from './FEComponents/aiDraftUtils'
 // (lg:h-full inside the 50/50 row); the @media print rules for
 // .form-shell / .form-body in src/index.css flatten it for the A4 export.
 // All existing form fonts (EB_Garamond headings/labels, TextEntry /
-// DateEntry / TextAreaEntry / TagInput) and the GarudFieldButton inline
+// DateEntry / TextAreaEntry / TagInput) and the inline Garud enhancement
 // actions inside the OutletComps remain untouched.
 
 const FormEntry = () => {

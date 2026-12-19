@@ -1,6 +1,4 @@
-import React from 'react'
-
-// Description card: label row (with inline GarudFieldButton) + textarea,
+// Description card: label row (with the inline Garud enhancement action) + textarea,
 // styled as its own dark slate glass surface matching FormDiv / FormEntry.
 const DescriptionContainer = (props) => {
   return (
