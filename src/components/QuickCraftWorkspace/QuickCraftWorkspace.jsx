@@ -9,7 +9,7 @@
 // CreateResume consumes on mount — the stale "Load previous progress?" dialog
 // never fires for a handoff arrival.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
@@ -36,6 +36,7 @@ const PAGE_CLASS =
 const QuickCraftWorkspace = () => {
   const { user, vault, authStatus, refreshVault } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   // Bounded 5-step undo/redo board — ONE state object keeps the updaters pure
   // (StrictMode-safe). Any new action clears the redo branch.
@@ -54,6 +55,12 @@ const QuickCraftWorkspace = () => {
 
   const { bubblesBySection, allById } = useMemo(() => buildVaultBubbles(vault), [vault])
   const draft = useMemo(() => assembleDraft(canvas, vault, template), [canvas, vault, template])
+
+  // FINAL v2 — the Garud modal's saved-JD dropdown feeds off the vault's
+  // savedJDs bucket; "Build in QuickCraft →" from Vault JD Storage hands the
+  // JD over via router state ({ jd }) and prefills the modal textarea.
+  const savedJDs = Array.isArray(vault?.savedJDs) ? vault.savedJDs : []
+  const initialJD = typeof location.state?.jd === 'string' ? location.state.jd : ''
 
   const commit = useCallback((nextCanvas) => {
     setBoard((state) => ({
@@ -439,6 +446,8 @@ const QuickCraftWorkspace = () => {
         vault={vault}
         currentCanvasIds={currentCanvasIds(canvas)}
         onApply={applyGarudSelection}
+        savedJDs={savedJDs}
+        initialJD={initialJD}
       />
     </div>
   )

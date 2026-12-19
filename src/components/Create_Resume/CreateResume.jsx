@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { useForm, FormProvider } from "react-hook-form"
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useForm } from "react-hook-form"
 import { useLocation, useBlocker, useNavigate } from 'react-router'
 import FormEntry from './FormEntry/FormEntry'
 import PagePreview from './PagePreview/PagePreview'
@@ -8,6 +8,7 @@ import Swal from 'sweetalert2'
 import { toast } from 'react-toastify';
 import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
 import TemplateSwitcher from './PagePreview/TemplateSwitcher'
+import SaveToVaultButton from './FormEntry/FEComponents/SaveToVaultButton'
 import {
   normalizeAiDraft,
   normalizeSuggestedSkillGroups,
@@ -258,7 +259,14 @@ const CreateResume = () => {
           localStorage.setItem('vyapardock_resume_cache', JSON.stringify(qcDraft))
           if (!quickCraftNoticeRef.current) {
             quickCraftNoticeRef.current = true
-            toast.success('QuickCraft resume loaded into the editor')
+            // FINAL v2 — the one-time handoff channel also carries Vault
+            // Resume Storage "Load into Editor →" arrivals (source:
+            // 'saved-resume'); the toast names the actual source.
+            toast.success(
+              qcPayload?.source === 'saved-resume'
+                ? 'Saved resume loaded into the editor'
+                : 'QuickCraft resume loaded into the editor'
+            )
           }
           return qcDraft
         }
@@ -612,14 +620,9 @@ const CreateResume = () => {
   //   }
   // }, [liveData]) // As a side effect of change the data will be written locally onto cache
 
-  const {
-    register,
-    handleSubmit,
-    watch,
-    formState: { errors, touchedFields }, // added touchedFields to prevent new field addition error
-    clearErrors
-  } = methods
-
+  // (The legacy register/handleSubmit/watch/errors/touchedFields/clearErrors
+  // destructure was removed — every member was unused; `methods` itself is
+  // consumed directly by the handlers, the DataContext and SaveToVaultButton.)
 
   const onSubmit = (EnteredData) => {
     setData(EnteredData)
@@ -1070,6 +1073,9 @@ const CreateResume = () => {
               >
                 Save PDF ↓
               </button>
+              {/* FINAL v2 — snapshot the tailored resume into Vault Resume
+                  Storage (max 10) right next to the PDF download. */}
+              <SaveToVaultButton />
             </div>
             {/* Row 2: template switcher, centered on its own row */}
             <div className="flex items-center justify-center w-full">

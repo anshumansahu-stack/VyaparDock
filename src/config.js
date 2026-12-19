@@ -28,6 +28,12 @@ export const PROJECT_INGEST_ENDPOINT = `${apiBaseUrl}/api/vault/projects/ingest`
 export const QUICKCRAFT_AUTOSELECT_ENDPOINT = `${apiBaseUrl}/api/vault/quickcraft/auto-select`;
 // Subphase 2E - per-entry granular AI refinement (/create_resume entry cards).
 export const REFINE_ENTRY_ENDPOINT = `${apiBaseUrl}/api/resume/refine-entry`;
+// FINAL v2 - Master Vault 10-slot artifact storage (JD / resume / cover-letter buckets).
+export const VAULT_ARTIFACT_JD_ENDPOINT = `${apiBaseUrl}/api/vault/artifacts/jd`;
+export const VAULT_ARTIFACT_RESUME_ENDPOINT = `${apiBaseUrl}/api/vault/artifacts/resume`;
+export const VAULT_ARTIFACT_COVER_ENDPOINT = `${apiBaseUrl}/api/vault/artifacts/cover-letter`;
+export const VAULT_ARTIFACT_DELETE_ENDPOINT = (bucket, itemId) =>
+  `${apiBaseUrl}/api/vault/artifacts/${encodeURIComponent(bucket)}/${encodeURIComponent(itemId)}`;
 
 const config = {
   apiBaseUrl,

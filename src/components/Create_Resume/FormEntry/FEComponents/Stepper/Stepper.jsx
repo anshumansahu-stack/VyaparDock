@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import Swal from 'sweetalert2'
 import { useNavigate, useLocation } from 'react-router'
 import { DataContext } from '../../../DataContext'
@@ -10,6 +10,7 @@ import ClearButton from './Buttons/ClearButton'
 import ClearCurrentButton from './Buttons/ClearCurrentButton'
 import EditData from './Buttons/EditData'
 import PrintPDF from './Buttons/PrintPDF'
+import SaveToVaultButton from '../SaveToVaultButton'
 
 const Stepper = () => {
   const navigate = useNavigate()
@@ -283,6 +284,11 @@ const Stepper = () => {
       )}
       {isLastStep && (
         <PrintPDF onClick={downloadResume} />
+      )}
+      {/* FINAL v2 — "Save to Vault (Max 10)" sits right next to the PDF
+          download on the builder's final step. */}
+      {isLastStep && (
+        <SaveToVaultButton />
       )}
 
     </div>

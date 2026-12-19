@@ -12,11 +12,20 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../Auth/AuthContext'
 import { completionColor } from '../Auth/completionColor'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
+import {
+  QUICKCRAFT_HANDOFF_STORAGE_KEY,
+  QUICKCRAFT_RESUME_STORAGE_KEY,
+} from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
+import { VAULT_ARTIFACT_DELETE_ENDPOINT } from '../../config'
 import { VAULT_SEED_STORAGE_FLAG, buildDummyVaultPayload } from './vaultDummySeed'
+import CoverLetterTab from './CoverLetterTab'
+import JDStorageTab from './JDStorageTab'
 import ProjectIngestPanel from './ProjectIngestPanel'
+import ResumeStorageTab from './ResumeStorageTab'
 import VaultEnhanceButton from './VaultEnhanceButton'
 
 // The exact 13-key create_resume personalDetails schema (labels mirror the
@@ -182,6 +191,24 @@ const ENHANCE_CONFIG = {
   },
 }
 
+// FINAL v2 — the 4-tab Master Vault hub (URL-synced via ?tab=).
+const VAULT_TABS = [
+  { id: 'user-info', label: 'User Info', icon: '👤' },
+  { id: 'resumes', label: 'Resume Storage', icon: '📄' },
+  { id: 'cover-letters', label: 'Cover Letters', icon: '✉️' },
+  { id: 'jds', label: 'JD Storage', icon: '💼' },
+]
+
+// Artifact buckets ride GET /api/vault alongside the 7 core sections; picked
+// defensively (missing buckets → empty lists).
+const pickArtifacts = (vaultValue) => ({
+  savedJDs: Array.isArray(vaultValue?.savedJDs) ? vaultValue.savedJDs : [],
+  savedResumes: Array.isArray(vaultValue?.savedResumes) ? vaultValue.savedResumes : [],
+  savedCoverLetters: Array.isArray(vaultValue?.savedCoverLetters)
+    ? vaultValue.savedCoverLetters
+    : [],
+})
+
 // --- Draft conversion -------------------------------------------------------
 // Vault items store skill tags as ARRAYS; the editor edits them as one
 // comma-separated string and re-sanitizes on save with the frontend canonical
@@ -314,6 +341,80 @@ const VaultPage = () => {
   if (prevVault !== vault) {
     setPrevVault(vault)
     setDraft(vaultToDraft(vault))
+  }
+
+  // FINAL v2 — 4-tab hub state: ?tab= (URL-synced) + the Create Resume flow
+  // gate (mode=create / fromCreateResume router state → the "+ Create Blank
+  // Resume" action card on the Resume Storage tab).
+  const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const tabParam = searchParams.get('tab')
+  const activeTab = VAULT_TABS.some((tab) => tab.id === tabParam) ? tabParam : 'user-info'
+  const showCreateBlank =
+    searchParams.get('mode') === 'create' || location.state?.fromCreateResume === true
+
+  // Artifact buckets live in LOCAL state (render-phase resync from the vault,
+  // same pattern as the User Info draft) so artifact mutations never clobber
+  // unsaved profile edits.
+  const [artifacts, setArtifacts] = useState(() => pickArtifacts(vault))
+  const [prevArtVault, setPrevArtVault] = useState(vault)
+  if (prevArtVault !== vault) {
+    setPrevArtVault(vault)
+    setArtifacts(pickArtifacts(vault))
+  }
+  const [deletingId, setDeletingId] = useState(null)
+
+  const selectTab = (tabId) => {
+    setSearchParams({ tab: tabId }, { replace: true })
+  }
+
+  // Artifact deletion — DELETE /api/vault/artifacts/{bucket}/{id}; the
+  // response populates ONLY the matching bucket key.
+  const deleteArtifact = async (bucket, id, listKey) => {
+    if (deletingId) return
+    setDeletingId(id)
+    try {
+      const response = await fetch(VAULT_ARTIFACT_DELETE_ENDPOINT(bucket, id), {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.detail || `Delete failed (HTTP ${response.status})`)
+      }
+      setArtifacts((prev) => ({
+        ...prev,
+        [listKey]: Array.isArray(data?.[listKey]) ? data[listKey] : [],
+      }))
+      toast.info('Removed from Vault storage')
+    } catch (error) {
+      toast.error(error?.message || 'Could not delete that item.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  // "Load into Editor →" — reuses the PROVEN one-time QuickCraft handoff
+  // channel (the builder consumes it exactly once per mount: direct hydration,
+  // template application, aiStatus pre-accepted, stale "Load previous
+  // progress?" dialog skipped). source: 'saved-resume' swaps the arrival toast.
+  const loadResumeIntoEditor = (resume) => {
+    try {
+      sessionStorage.setItem(
+        QUICKCRAFT_RESUME_STORAGE_KEY,
+        JSON.stringify({
+          draft: resume?.resumeData || {},
+          template: resume?.template || 'classic',
+          image: resume?.resumeData?.imageUrl || '',
+          source: 'saved-resume',
+        }),
+      )
+      sessionStorage.setItem(QUICKCRAFT_HANDOFF_STORAGE_KEY, '1')
+    } catch {
+      // Storage unavailable — the builder's blank-hydration path takes over.
+    }
+    navigate('/create_resume')
   }
 
   // Subphase 2B developer console helper — attach window.seedVaultDummyData on
@@ -508,6 +609,43 @@ const VaultPage = () => {
   return (
     <div className={`${pageClasses} px-4 py-8 sm:px-8`}>
       <div className='mx-auto flex w-full max-w-4xl flex-col gap-5'>
+        {/* FINAL v2 — 4-tab Master Vault hub bar (URL-synced via ?tab=) */}
+        <nav className='flex flex-wrap items-center gap-2' aria-label='Master Vault tabs'>
+          {VAULT_TABS.map((tab) => {
+            const active = activeTab === tab.id
+            const count =
+              tab.id === 'resumes'
+                ? artifacts.savedResumes.length
+                : tab.id === 'jds'
+                  ? artifacts.savedJDs.length
+                  : tab.id === 'cover-letters'
+                    ? artifacts.savedCoverLetters.length
+                    : null
+            return (
+              <button
+                key={tab.id}
+                type='button'
+                aria-pressed={active}
+                onClick={() => selectTab(tab.id)}
+                className={
+                  'flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all duration-200 ' +
+                  (active
+                    ? 'border-indigo-300/50 bg-indigo-500/25 text-indigo-100'
+                    : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white')
+                }
+              >
+                <span aria-hidden='true'>{tab.icon}</span> {tab.label}
+                {count !== null && (
+                  <span className='rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-[9px]'>
+                    {count}/10
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </nav>
+        {activeTab === 'user-info' && (
+          <>
         {/* Header card — title, save action, completion bar + success badge */}
         <header className='flex flex-col gap-3 rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
@@ -666,6 +804,31 @@ const VaultPage = () => {
             {saving ? 'Saving…' : '💾 Save Vault'}
           </button>
         </div>
+          </>
+        )}
+
+        {/* FINAL v2 — the three artifact tabs (Resume Storage · Cover Letters
+            · JD Storage). The "+ Create Blank Resume" action card inside
+            Resume Storage renders ONLY for Create Resume flow arrivals. */}
+        {activeTab === 'resumes' && (
+          <ResumeStorageTab
+            resumes={artifacts.savedResumes}
+            showCreateBlank={showCreateBlank}
+            onDelete={(id) => deleteArtifact('resume', id, 'savedResumes')}
+            onLoad={loadResumeIntoEditor}
+            deletingId={deletingId}
+          />
+        )}
+        {activeTab === 'cover-letters' && (
+          <CoverLetterTab count={artifacts.savedCoverLetters.length} />
+        )}
+        {activeTab === 'jds' && (
+          <JDStorageTab
+            jds={artifacts.savedJDs}
+            onDelete={(id) => deleteArtifact('jd', id, 'savedJDs')}
+            deletingId={deletingId}
+          />
+        )}
       </div>
     </div>
   )

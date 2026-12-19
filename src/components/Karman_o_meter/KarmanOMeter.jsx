@@ -1,12 +1,20 @@
-import React, { useContext, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useContext, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { toast } from 'react-toastify'
+import Swal from 'sweetalert2'
+import { useAuth } from '../Auth/AuthContext'
 import { ROMContext } from './ROMContext'
 import { normalizeDiagnostic, persistResults, clearStoredPrebuiltResume } from './ROMContext'
 import NotSubmitted from './ROMComps/NotSubmitted'
-import config from '../../config'
+import config, { VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
 
 const KarmanOMeter = () => {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { vault } = useAuth()
+  // FINAL v2 — saved Vault JDs power the focus popover + the new-JD save
+  // prompt (both no-op while the bucket is empty).
+  const savedJDs = Array.isArray(vault?.savedJDs) ? vault.savedJDs : []
 
   // The Karman-o-meter routes are wrapped in ROMContext's provider in App.jsx.
   const context = useContext(ROMContext)
@@ -18,7 +26,56 @@ const KarmanOMeter = () => {
   const prebuiltResume = context?.prebuiltResume ?? null
 
   const [resumeFile, setResumeFile] = useState(null)
-  const [jobDescription, setJobDescription] = useState("")
+  // FINAL v2 — "Analyze in Karman-o-Meter →" from Vault JD Storage seeds the
+  // textarea once per mount (router state { jd }).
+  const [jobDescription, setJobDescription] = useState(() => {
+    const handoff = location.state?.jd
+    return typeof handoff === 'string' ? handoff : ''
+  })
+
+  const normalizeJD = (value) =>
+    String(value || '').trim().replace(/\s+/g, ' ').toLowerCase()
+
+  // Non-intrusive save prompt: fires AFTER the validation gate when the
+  // submitted JD is NEW (not already in savedJDs) — never blocks the analysis
+  // (the SweetAlert promise resolves independently of the fetch below).
+  const promptSaveJD = () => {
+    const text = jobDescription.trim()
+    if (!text || savedJDs.some((jd) => normalizeJD(jd?.text) === normalizeJD(text))) return
+    Swal.fire({
+      title: '<strong>Save this JD as your latest?</strong>',
+      html:
+        'Your Vault JD Storage keeps up to 10 job descriptions — this one is ' +
+        'not saved yet. (Stores up to 10)',
+      icon: 'question',
+      color: 'white',
+      showCancelButton: true,
+      customClass: {
+        popup: 'bg-moonwalker',
+        title: 'font-[Freeman] !text-[43px]',
+        htmlContainer: 'font-[Braah_One]',
+      },
+      confirmButtonText: '<b>Yes, Save</b>',
+      cancelButtonText: '<b>No</b>',
+    }).then(async (result) => {
+      if (!result?.isConfirmed) return
+      try {
+        const response = await fetch(VAULT_ARTIFACT_JD_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ text }),
+        })
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}))
+          throw new Error(data?.detail || `JD save failed (HTTP ${response.status})`)
+        }
+        toast.success('JD saved to Vault JD Storage 🦅')
+      } catch (error) {
+        toast.error(error?.message || 'Could not save this JD to your Vault.')
+      }
+    })
+  }
 
   const analyseResume = async () => {
     if (!resumeFile && !prebuiltResume?.text) {
@@ -30,6 +87,10 @@ const KarmanOMeter = () => {
       alert("Please enter at least 20 characters in the job description.")
       return
     }
+
+    // FINAL v2 — non-intrusive "save this JD?" prompt for NEW JDs (fires in
+    // parallel with the analysis; never blocks it).
+    promptSaveJD()
 
     const formData = new FormData()
     if (resumeFile) {
@@ -83,6 +144,7 @@ const KarmanOMeter = () => {
       setResumeFile={setResumeFile}
       jobDescription={jobDescription}
       setJobDescription={setJobDescription}
+      savedJDs={savedJDs}
       processing={processing}
       onAnalyse={analyseResume}
     />

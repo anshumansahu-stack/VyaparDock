@@ -682,3 +682,38 @@
 	• **Strict tag compliance:** every skill tag is pushed through sanitizeSkillTagList — ≤25 chars, validation-regex clean, canonical casing (MySQL, PostgreSQL, Power BI, FastAPI, Node.js, Next.js, Vue.js, C++, C#, .NET, Scikit-learn, Tailwind CSS, CI/CD …) and idempotent (no truncation or unexpected compound splitting); a fresh UUID v4 vault_id is minted on all 60 entries per build.
 	• **Cross-app contract safety:** all dates are YYYY-MM-DD (the builder's native date input renders only this shape) or "Present" bound to isCurrent: true; achtitle/achdesc stay strictly inside the builder's TextEntry charset (no % : ; — – " +) so QuickCraft-handoff drafts never trip /create_resume validation; degree/studyboard avoid & and /, jobcity/jobstate stay letters-only, CGPAs match the builder pattern, and descriptions respect the 500/1000/300-char caps and 3-4 bullet counts.
 	• **Verification:** a temporary Node ESM probe (run, then deleted) confirmed: 10×6 = 60 entries · 60 unique UUIDv4 vault_ids · personal 13/13 · 113 compliant skill tags (all canonical + idempotent) · completion mirror = 100% · 7 technical + 3 non_technical projects · every charset/date/invariant/length contract holds. `npm run build` exit 0 (✓ built in ~2.7s; only the pre-existing chunk-size advisory); ESLint on vaultDummySeed.js + VaultPage.jsx: **exit 0 — zero errors/warnings**.
+
+[2026-12-19] - Frontend: FINAL v2 — Master Vault 4-Tab Hub (User Info · Resume Storage · Cover Letters · JD Storage), context-aware Create Resume launcher, Save-to-Vault snapshots & JD reuse flows (QuickCraft + Karman-o-Meter)
+
+• Files Deleted:
+	• (none)
+• Files Created:
+	• src/components/Vault/ResumeStorageTab.jsx
+	• src/components/Vault/JDStorageTab.jsx
+	• src/components/Vault/CoverLetterTab.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/SaveToVaultButton.jsx
+	• src/components/Karman_o_meter/ROMComps/InputFields/SavedJDsPopover.jsx
+• Files Modified:
+	• src/config.js
+	• src/components/Vault/VaultPage.jsx
+	• src/components/Create_Resume/CreateResume.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/Stepper/Stepper.jsx
+	• src/components/QuickCraftWorkspace/QuickCraftWorkspace.jsx
+	• src/components/QuickCraftWorkspace/GarudAutoSelectModal.jsx
+	• src/components/Karman_o_meter/KarmanOMeter.jsx
+	• src/components/Karman_o_meter/ROMComps/NotSubmitted.jsx
+	• src/components/Home/Home.jsx
+	• src/components/buttons/CreateResumeDropdown.jsx
+	• CHANGELOG.md
+• Changes Made:
+	• **4-tab Master Vault hub:** /vault now renders a URL-synced tab bar (`?tab=user-info|resumes|cover-letters|jds`, react-router `useSearchParams` + `location.state`) — Tab 1 "User Info" keeps the ENTIRE existing editor (7 sections, completion bar, Save Vault, 2C/2E AI enhancers, ingest panels) untouched; the three artifact buckets ride GET /api/vault in LOCAL state (render-phase resync from the vault, the same pattern as the draft) so artifact mutations never clobber unsaved profile edits. Tab pills show live n/10 counters.
+	• **Resume Storage tab (authentic A4 thumbnails):** up to 10 saved-resume cards, each rendering the REAL v1 Page/DataContext components inside a scaled-down (200 px, scale 200/794), pointer-events-none thumbnail frame — the QuickCraft live-preview pattern — with smooth hover elevation/glow + ring revealing the label, template badge, timestamp, "Load into Editor →" and a 🗑 delete button. "Load into Editor" reuses the PROVEN one-time QuickCraft handoff channel ({draft, template, image, source: 'saved-resume'}) — the builder hydrates directly (stale "Load previous progress?" dialog skipped, template applied, aiStatus pre-accepted) and the arrival toast now names the actual source. Delete hits DELETE /api/vault/artifacts/resume/{id} and resyncs the local bucket. An informative empty state explains the Save-to-Vault flow.
+	• **Context-aware "+ Create Blank Resume" (CRITICAL rule):** the action card (📝 Blank Manual Builder / ⚡ QuickCraft Visual Builder) renders at the top/first slot of Resume Storage ONLY for Create Resume flow arrivals (`?mode=create` or `location.state.fromCreateResume`) — direct /vault visits show strictly the stored grid.
+	• **JD Storage tab:** up to 10 saved-JD cards (derived Role/Company title, company badge, timestamp, 3-line preview snippet) with 📋 Copy JD (clipboard + toast), 🎯 Analyze in Karman-o-Meter → (router state { jd }), ⚡ Build in QuickCraft → (router state { jd } — prefills the Garud modal) and 🗑 delete.
+	• **Cover Letters tab:** clean on-brand "🚧 Under Construction — Coming Soon" placeholder explaining the vault+saved-resume-driven generator is coming (the backend bucket/endpoints are already live; the saved count is surfaced).
+	• **Save to Vault (Max 10):** new SaveToVaultButton snapshots the LIVE form JSON + selected template (auto "Snapshot · <locale time>" label) to POST /api/vault/artifacts/resume — rendered next to the PDF download in BOTH the builder's Stepper (final step) and the view_form top action bar; per-click spinner, sign-in prompt for guests, n/10-kept toast.
+	• **QuickCraft Garud Saved vs New JD flow:** the auto-pick modal now offers ✍️ Add New JD (existing paste flow → auto-pick → auto-close → summary toast → then a non-intrusive SweetAlert "Save this JD to Vault JD Storage?" for NEW JDs, Yes → POST /api/vault/artifacts/jd) vs 💼 Choose from Saved JDs (a professional custom dropdown listing the latest saved JDs — role/company title, date, 2-line excerpt; selecting one immediately locks it in, auto-closes and runs Garud Auto-Pick, no save prompt). The vault's savedJDs bucket feeds the dropdown; an empty-state note links back to Add New JD. initialJD (router state from JD Storage's "Build in QuickCraft →") prefills the textarea on mount.
+	• **Karman-o-Meter JD reuse:** focusing the JD textarea (when savedJDs.length > 0) opens the SavedJDsPopover — a password-manager-style inline autofill panel listing the latest saved JDs (title · company, date, 2-line excerpt) for 1-click fill (closes on select/outside-click/✕). Running an analysis on a NEW JD (normalized text not already saved) fires the non-intrusive SweetAlert "Save this JD as your latest? (Stores up to 10)" → Yes saves it (fires in parallel with the analysis; never blocks it). The Vault JD Storage "Analyze in Karman-o-Meter →" handoff seeds the textarea from router state { jd } and counts as a re-audit entry (no stale-results redirect).
+	• **Create Resume entry routing:** Home CTAs route signed-in users to /vault?tab=resumes&mode=create (the "+ Create Blank Resume" card + saved grid); guests keep the ModeChooserModal. The navbar Create Resume dropdown gains a "🗂️ Resume Storage" primary option (same target) while QuickCraft + Manual stay direct options.
+	• **Pre-existing lint cleanup (zero behavior change):** removed unused React default imports (Stepper/Home/KarmanOMeter/NotSubmitted), the unused FormProvider import + the fully-unused register/handleSubmit/watch/errors/touchedFields/clearErrors destructure in CreateResume.jsx — so every file touched this subphase lints with ZERO errors (the 2 Stepper exhaustive-deps warnings are pre-existing v1 patterns).
+	• **Verification:** `npm run build` exit 0 (✓ ~1.5s; only the pre-existing chunk-size advisory). ESLint over all 15 created/modified files: **exit 0 — ZERO errors**. Backend counterpart: the artifact buckets + 4 endpoints + Step 16 (`pipeline/test.py` Steps 1–16 and `test_api.py` both exit 0 — see `VyaparDock_Backend/CHANGELOG.md` [2026-12-19] FINAL v2 Master Vault extension entry).

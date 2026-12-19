@@ -10,12 +10,23 @@ import { useLocation, useNavigate } from 'react-router'
 // • Trigger mirrors the Navbutton active theme while on /quick_craft or
 //   /create_resume, so the dropdown reads as a first-class navbar link.
 
+// FINAL v2 — the navbar Create Resume entry routes signed-in users to Vault
+// Resume Storage (/vault?tab=resumes&mode=create): the "+ Create Blank Resume"
+// action card (Blank Manual / QuickCraft) opens from there, alongside the
+// saved-resume grid. QuickCraft keeps a direct option here (and lives inside
+// the Create Blank flow); the Manual builder stays a direct option too.
 const MODE_OPTIONS = [
+  {
+    icon: '🗂️',
+    name: 'Resume Storage',
+    path: '/vault?tab=resumes&mode=create',
+    blurb: 'Continue a saved resume or start blank',
+  },
   {
     icon: '⚡',
     name: 'QuickCraft',
     path: '/quick_craft',
-    blurb: 'Visual drag & drop CV builder',
+    blurb: 'Visual tap-to-drop CV builder',
   },
   {
     icon: '📝',

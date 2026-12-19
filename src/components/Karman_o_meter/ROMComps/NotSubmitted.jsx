@@ -1,10 +1,11 @@
-import React, { useContext, useEffect } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router'
 import { ROMContext } from '../ROMContext'
 import TitleText from './TitleText'
 import WelcomeText from './WelcomeText'
 import AboutText from './AboutText'
 import FileEntry from './InputFields/FileEntry'
+import SavedJDsPopover from './InputFields/SavedJDsPopover'
 import TextAreaEntry from './InputFields/TextAreaEntry'
 
 // Landing / input view for /karman-o-meter ("Vyapar-Ready?").
@@ -20,9 +21,13 @@ const NotSubmitted = (props) => {
 
   // Re-Audit entries (the builder's "Enter a New JD" option) must land on the
   // input form even when older results exist in context/sessionStorage.
+  // FINAL v2 — the Vault JD Storage "Analyze in Karman-o-Meter →" handoff
+  // (router state { jd }) counts as a re-audit entry too, so the page never
+  // auto-redirects to stale results.
   const isReAuditEntry =
     !!location.state?.prebuiltResumeText ||
     !!location.state?.focusJd ||
+    !!location.state?.jd ||
     !!prebuiltResume // refresh-restored handoff seeded from sessionStorage
 
   // If results are already available (context/sessionStorage) on the input
@@ -34,6 +39,10 @@ const NotSubmitted = (props) => {
   }, [analysis, isReAuditEntry, navigate])
 
   const processing = props.processing ?? false
+  // FINAL v2 — password-manager-style JD autofill popover: opens on textarea
+  // focus ONLY when the user actually has saved Vault JDs.
+  const [jdPopoverOpen, setJdPopoverOpen] = useState(false)
+  const savedJDs = Array.isArray(props.savedJDs) ? props.savedJDs : []
 
   return (
     <div className='no-scrollbar w-full min-h-0 flex-1 overflow-y-auto'>
@@ -70,14 +79,31 @@ const NotSubmitted = (props) => {
               >
                 2 · Paste the job description
               </label>
-              <TextAreaEntry
-                placeholder='Paste your job description here...'
-                className='h-44'
-                id='jobDescription'
-                value={props.jobDescription}
-                onChange={(event) => props.setJobDescription(event.target.value)}
-                autoFocus={!!location.state?.focusJd}
-              />
+              <div
+                className='relative'
+                onFocus={() => {
+                  if (savedJDs.length > 0) setJdPopoverOpen(true)
+                }}
+              >
+                <TextAreaEntry
+                  placeholder='Paste your job description here...'
+                  className='h-44'
+                  id='jobDescription'
+                  value={props.jobDescription}
+                  onChange={(event) => props.setJobDescription(event.target.value)}
+                  autoFocus={!!location.state?.focusJd}
+                />
+                {jdPopoverOpen && savedJDs.length > 0 && (
+                  <SavedJDsPopover
+                    savedJDs={savedJDs}
+                    onSelect={(text) => {
+                      props.setJobDescription(text)
+                      setJdPopoverOpen(false)
+                    }}
+                    onClose={() => setJdPopoverOpen(false)}
+                  />
+                )}
+              </div>
             </div>
 
             <button

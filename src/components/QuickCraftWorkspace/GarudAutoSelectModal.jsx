@@ -1,20 +1,56 @@
-// Subphase 2D/2E-polish — Garud JD auto-pick modal (QuickCraft). Paste the
-// target JD → POST /api/vault/quickcraft/auto-select (session cookie → the
-// server reads the authoritative MongoDB master_vault; the body vault is the
-// fallback) → the backend DETERMINISTICALLY validates the selection (vault-only
-// ids, caps accounting for currentCanvasIds, min-1 backfills) → the bubbles are
-// appended to the canvas as ONE undoable step. Subphase 2E: once the JD is
-// locked in and the selection succeeds, the modal CLOSES IMMEDIATELY and
-// Garud's match summary + guardrail warnings ride NON-BLOCKING toasts.
-// "Skip — Build Manually" closes the modal.
+// Subphase 2D/2E-polish/FINAL-v2 — Garud JD auto-pick modal (QuickCraft).
+// Two clear choices up front (FINAL v2):
+//   • ✍️ Add New JD — paste a fresh JD → POST /api/vault/quickcraft/auto-select
+//     (session cookie → authoritative MongoDB master_vault; body vault
+//     fallback) → deterministically validated selection applied to the canvas
+//     as ONE undoable step → modal closes → non-blocking match-summary toast →
+//     then a SweetAlert "Save this JD to Vault JD Storage?" prompt (Yes → POST
+//     /api/vault/artifacts/jd; identical text bumps the existing entry).
+//   • 💼 Choose from Saved JDs — a professional custom dropdown listing the
+//     user's latest saved JDs (role/company title, date, 2-line excerpt);
+//     selecting a JD immediately locks it in, auto-closes the modal and runs
+//     Garud Auto-Pick on the vault bubbles (no save prompt — already saved).
+// "Skip — Build Manually" closes the modal. initialJD (router state from
+// Vault JD Storage's "Build in QuickCraft →") prefills the textarea on mount.
 import { useState } from 'react'
 import { toast } from 'react-toastify'
-import { QUICKCRAFT_AUTOSELECT_ENDPOINT } from '../../config'
+import Swal from 'sweetalert2'
+import { QUICKCRAFT_AUTOSELECT_ENDPOINT, VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
 
-const GarudAutoSelectModal = ({ open, onClose, vault, currentCanvasIds, onApply }) => {
-  const [jobDescription, setJobDescription] = useState('')
+const formatWhen = (value) => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString()
+}
+
+const twoLineExcerpt = (text) =>
+  String(text || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(' · ')
+    .slice(0, 160)
+
+const modeButtonClasses = (active) =>
+  'cursor-pointer rounded-full border px-3 py-1.5 text-[11px] font-bold transition-all duration-200 ' +
+  (active
+    ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-100'
+    : 'border-white/15 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white')
+
+const GarudAutoSelectModal = ({
+  open,
+  onClose,
+  vault,
+  currentCanvasIds,
+  onApply,
+  savedJDs = [],
+  initialJD = '',
+}) => {
+  const [jobDescription, setJobDescription] = useState(initialJD)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [jdMode, setJdMode] = useState('new') // 'new' | 'saved'
+  const [savedOpen, setSavedOpen] = useState(false)
 
   if (!open) return null
 
@@ -22,11 +58,58 @@ const GarudAutoSelectModal = ({ open, onClose, vault, currentCanvasIds, onApply 
     if (loading) return // never dismiss mid-flight
     setJobDescription('')
     setError('')
+    setJdMode('new')
+    setSavedOpen(false)
     onClose?.()
   }
 
-  const handleSubmit = async () => {
-    const jd = jobDescription.trim()
+  // FINAL v2 — Vault JD Storage save (POST /api/vault/artifacts/jd; the
+  // backend dedups identical normalized text by bumping the existing entry).
+  const saveJDToVault = async (text) => {
+    try {
+      const response = await fetch(VAULT_ARTIFACT_JD_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ text }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        throw new Error(data?.detail || `JD save failed (HTTP ${response.status})`)
+      }
+      toast.success('JD saved to Vault JD Storage 🦅')
+    } catch (fetchError) {
+      toast.error(fetchError?.message || 'Could not save this JD to your Vault.')
+    }
+  }
+
+  // Non-intrusive SweetAlert save prompt for NEW (pasted) JDs — fires after
+  // the auto-pick succeeds and the modal has closed; never blocks the flow.
+  const promptSaveNewJD = (text) => {
+    Swal.fire({
+      title: '<strong>Save this JD to Vault JD Storage?</strong>',
+      html:
+        'This JD is not saved yet — Vault JD Storage keeps up to 10 job ' +
+        'descriptions (identical text bumps the existing entry to the top).',
+      icon: 'question',
+      color: 'white',
+      showCancelButton: true,
+      customClass: {
+        popup: 'bg-moonwalker',
+        title: 'font-[Freeman] !text-[43px]',
+        htmlContainer: 'font-[Braah_One]',
+      },
+      confirmButtonText: '<b>Yes, Save</b>',
+      cancelButtonText: '<b>No</b>',
+    }).then((result) => {
+      if (result?.isConfirmed) saveJDToVault(text)
+    })
+  }
+
+  // Shared auto-pick runner — `source` is 'new' (pasted JD → save prompt) or
+  // 'saved' (a saved JD was selected → already in storage, no prompt).
+  const runAutoPick = async (rawText, source) => {
+    const jd = String(rawText || '').trim()
     if (!jd) {
       setError('Paste the target job description first.')
       return
@@ -57,6 +140,7 @@ const GarudAutoSelectModal = ({ open, onClose, vault, currentCanvasIds, onApply 
         ? data.warnings.filter((warning) => typeof warning === 'string')
         : []
       warnings.forEach((warning) => toast.warn(`⚠️ ${warning}`))
+      if (source === 'new') promptSaveNewJD(jd)
       setJobDescription('')
       onClose?.()
     } catch (fetchError) {
@@ -67,6 +151,8 @@ const GarudAutoSelectModal = ({ open, onClose, vault, currentCanvasIds, onApply 
       setLoading(false)
     }
   }
+
+  const savedList = Array.isArray(savedJDs) ? savedJDs : []
 
   return (
     <div
@@ -92,47 +178,150 @@ const GarudAutoSelectModal = ({ open, onClose, vault, currentCanvasIds, onApply 
 
         <h2 className='font-[Poppins] text-xl font-bold text-white'>✨ Auto-Pick with Garud AI</h2>
         <p className='mt-1 text-sm leading-relaxed text-white/55'>
-          Paste the target JD — Garud selects the best-matching entries from your
-          Master Vault ONLY (vault-only ids, strict section caps, minimum-1
-          backfills). Applied to the canvas as one undoable step.
+          Two ways in — paste a fresh JD, or lock in one of your saved Vault
+          JDs. Garud selects the best-matching entries from your Master Vault
+          ONLY (vault-only ids, strict section caps, minimum-1 backfills).
+          Applied to the canvas as one undoable step.
         </p>
 
-        <textarea
-          rows={6}
-          value={jobDescription}
-          onChange={(event) => setJobDescription(event.target.value)}
-          disabled={loading}
-          placeholder='Paste the job description…'
-          className='mt-4 w-full resize-y rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 transition-colors focus:border-emerald-300/60 focus:outline-none'
-        />
-
-        {error && <p className='mt-2 text-xs font-semibold text-rose-300'>⚠️ {error}</p>}
-
-        <div className='mt-5 flex flex-wrap items-center justify-end gap-2'>
+        {/* FINAL v2 — Saved vs New JD choice */}
+        <div className='mt-4 flex flex-wrap gap-2' role='group' aria-label='JD source'>
           <button
             type='button'
-            onClick={handleClose}
+            aria-pressed={jdMode === 'new'}
             disabled={loading}
-            className='cursor-pointer rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white/70 transition-all hover:bg-white/10 hover:text-white disabled:opacity-40'
+            onClick={() => setJdMode('new')}
+            className={modeButtonClasses(jdMode === 'new')}
           >
-            Skip — Build Manually
+            ✍️ Add New JD
           </button>
           <button
             type='button'
-            onClick={handleSubmit}
+            aria-pressed={jdMode === 'saved'}
             disabled={loading}
-            className='cursor-pointer rounded-full border border-emerald-400/50 bg-emerald-500/25 px-5 py-2 text-xs font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/40 disabled:pointer-events-none disabled:opacity-50'
+            onClick={() => setJdMode('saved')}
+            className={modeButtonClasses(jdMode === 'saved')}
           >
-            {loading ? (
-              <span className='inline-flex items-center gap-2'>
-                <span className='h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-200/40 border-t-emerald-200' />
-                Garud is analyzing the JD…
-              </span>
-            ) : (
-              '✨ Auto-Pick My Best Entries'
-            )}
+            💼 Choose from Saved JDs{savedList.length > 0 ? ` (${savedList.length})` : ''}
           </button>
         </div>
+
+        {jdMode === 'new' ? (
+          <>
+            <textarea
+              rows={6}
+              value={jobDescription}
+              onChange={(event) => setJobDescription(event.target.value)}
+              disabled={loading}
+              placeholder='Paste the job description…'
+              className='mt-4 w-full resize-y rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 transition-colors focus:border-emerald-300/60 focus:outline-none'
+            />
+
+            {error && <p className='mt-2 text-xs font-semibold text-rose-300'>⚠️ {error}</p>}
+
+            <div className='mt-5 flex flex-wrap items-center justify-end gap-2'>
+              <button
+                type='button'
+                onClick={handleClose}
+                disabled={loading}
+                className='cursor-pointer rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white/70 transition-all hover:bg-white/10 hover:text-white disabled:opacity-40'
+              >
+                Skip — Build Manually
+              </button>
+              <button
+                type='button'
+                onClick={() => runAutoPick(jobDescription, 'new')}
+                disabled={loading}
+                className='cursor-pointer rounded-full border border-emerald-400/50 bg-emerald-500/25 px-5 py-2 text-xs font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/40 disabled:pointer-events-none disabled:opacity-50'
+              >
+                {loading ? (
+                  <span className='inline-flex items-center gap-2'>
+                    <span className='h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-200/40 border-t-emerald-200' />
+                    Garud is analyzing the JD…
+                  </span>
+                ) : (
+                  '✨ Auto-Pick My Best Entries'
+                )}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Saved-JD dropdown — selecting an option locks it in IMMEDIATELY
+                (auto-pick runs, the modal auto-closes, no save prompt). */}
+            <div className='relative mt-4'>
+              <button
+                type='button'
+                disabled={loading || savedList.length === 0}
+                onClick={() => setSavedOpen((prev) => !prev)}
+                aria-expanded={savedOpen}
+                className='flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-sm transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50'
+              >
+                <span className='truncate text-white/70'>💼 Select a saved JD…</span>
+                <span aria-hidden='true' className='text-white/50'>{savedOpen ? '▴' : '▾'}</span>
+              </button>
+              {savedOpen && (
+                <div className='animate-scale-in absolute left-0 right-0 top-full z-10 mt-2 max-h-64 overflow-y-auto no-scrollbar rounded-2xl border border-white/10 bg-slate-900/95 p-2 shadow-2xl shadow-black/60'>
+                  {savedList.map((jd) => (
+                    <button
+                      key={jd.id}
+                      type='button'
+                      disabled={loading}
+                      onClick={() => {
+                        setSavedOpen(false)
+                        runAutoPick(String(jd?.text || ''), 'saved')
+                      }}
+                      className='flex w-full cursor-pointer flex-col gap-0.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/10 disabled:opacity-50'
+                    >
+                      <span className='flex items-center justify-between gap-2'>
+                        <span className='truncate text-xs font-bold text-white'>
+                          {jd.title || 'Untitled JD'}
+                          {jd.company ? (
+                            <span className='font-semibold text-emerald-200'> · {jd.company}</span>
+                          ) : null}
+                        </span>
+                        <span className='shrink-0 text-[10px] text-white/40'>
+                          {formatWhen(jd.updatedAt)}
+                        </span>
+                      </span>
+                      <span className='line-clamp-2 text-[11px] leading-snug text-white/50'>
+                        {twoLineExcerpt(jd.text)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {error && <p className='mt-2 text-xs font-semibold text-rose-300'>⚠️ {error}</p>}
+
+            {savedList.length === 0 && (
+              <p className='mt-3 text-xs leading-relaxed text-white/45'>
+                No saved JDs yet — save one from Karman-o-Meter (the prompt
+                appears after a new-JD analysis), or switch to{' '}
+                <button
+                  type='button'
+                  onClick={() => setJdMode('new')}
+                  className='cursor-pointer text-emerald-200 underline'
+                >
+                  Add New JD
+                </button>
+                .
+              </p>
+            )}
+
+            <div className='mt-5 flex flex-wrap items-center justify-end gap-2'>
+              <button
+                type='button'
+                onClick={handleClose}
+                disabled={loading}
+                className='cursor-pointer rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white/70 transition-all hover:bg-white/10 hover:text-white disabled:opacity-40'
+              >
+                Skip — Build Manually
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   )
