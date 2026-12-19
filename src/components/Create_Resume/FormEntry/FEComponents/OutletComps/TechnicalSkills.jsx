@@ -1,6 +1,5 @@
-import React, { useContext } from 'react'
+import { useContext } from 'react'
 import { useFieldArray } from 'react-hook-form'
-import FormLabel from '../../../FormElements/FormAuxiliaries/FormLabel'
 import TextEntry from '../../../FormElements/EntryFields/TextEntry'
 import TagInputNoLimit from '../../../FormElements/EntryFields/TagInputNoLimit'
 import MainForm from '../../../FormElements/Containers/MainForm'
@@ -10,6 +9,7 @@ import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 import FormDiv from '../../../FormElements/Containers/FormDiv'
 import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
+import EntryRefineBar from '../EntryRefineBar'
 
 const TechnicalSkills = () => {
   const { methods, onSubmit, } = useContext(DataContext)
@@ -32,6 +32,8 @@ const TechnicalSkills = () => {
       {fields.map((field, index) => {
         return ( // Main form logic
           <ObjectContainer key={field.id}>
+            {/* Subphase 2E — per-entry granular AI refinement (Enhance One-Liner). */}
+            <EntryRefineBar apiSection='skills' formSection='technicalskills' index={index} variant='oneliner' />
             {/* Single-column slate glass card: category input stacks above
                 the skill tag input — zero horizontal overflow in the 50/50 pane. */}
             <FormDiv>

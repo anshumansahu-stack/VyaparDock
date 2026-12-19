@@ -47,6 +47,20 @@ const Header = () => {
     const isMinimal = template === 'minimal'
     const separator = isModern ? '•' : '|'
 
+    // Subphase 2D — optional single photo / college logo (top-right corner).
+    // Rendered ONLY on the two left-aligned header templates (modern/minimal);
+    // the centered classic template has no image slot (QuickCraft disables the
+    // bubble there and the handoff omits the image). Backward compatible: no
+    // imageUrl in liveData (every v1 consumer) → nothing renders.
+    const imageUrl = clean(liveData.imageUrl)
+    const headerImage = imageUrl && (isModern || isMinimal) ? (
+        <img
+            src={imageUrl}
+            alt=''
+            className='absolute right-0 top-0 h-[8.5cqw] w-[8.5cqw] rounded-md border border-slate-200 object-cover print:border-slate-300'
+        />
+    ) : null
+
     const contactRow = contactNodes.length === 0 ? null : (
         <div className='flex flex-wrap items-center gap-y-[0.3cqw] text-[1.6cqw] leading-snug text-slate-800 print:text-black'>
             {contactNodes.map((node, i) => {
@@ -84,7 +98,8 @@ const Header = () => {
     // ---- modern: left-aligned Inter name inside a teal accent block ----
     if (isModern) {
         return (
-            <div className={`w-full flex flex-col items-start text-left break-inside-avoid ${SANS} border-b border-slate-200 pb-[1cqw] mb-[0.9cqw]`}>
+            <div className={`relative w-full flex flex-col items-start text-left break-inside-avoid ${SANS} border-b border-slate-200 pb-[1cqw] mb-[0.9cqw]`}>
+                {headerImage}
                 <div className='border-l-4 border-teal-600 pl-[1.5cqw]'>
                     {fullName && (
                         <div className='font-extrabold uppercase tracking-tight text-[3cqw] leading-tight text-slate-900 print:text-slate-900'>{fullName}</div>
@@ -100,7 +115,8 @@ const Header = () => {
 
     // ---- minimal: editorial serif name + tracked role subtitle + thin rule ----
     return (
-        <div className={`w-full flex flex-col items-start text-left break-inside-avoid pt-[1.6cqw] ${SANS}`}>
+        <div className={`relative w-full flex flex-col items-start text-left break-inside-avoid pt-[1.6cqw] ${SANS}`}>
+            {headerImage}
             {fullName && (
                 <div className={`${SERIF} font-normal uppercase tracking-[0.06em] text-[3cqw] leading-tight text-slate-900 print:text-black`}>{fullName}</div>
             )}

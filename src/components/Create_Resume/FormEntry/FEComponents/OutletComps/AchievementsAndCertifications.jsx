@@ -1,8 +1,6 @@
-import React, { useContext } from 'react'
+import { useContext } from 'react'
 import { useFieldArray } from 'react-hook-form'
-import FormLabel from '../../../FormElements/FormAuxiliaries/FormLabel'
 import TextEntry from '../../../FormElements/EntryFields/TextEntry'
-import TextAreaEntry from '../../../FormElements/EntryFields/TextAreaEntry'
 import MainForm from '../../../FormElements/Containers/MainForm'
 import FormTitle from '../../../FormElements/FormAuxiliaries/FormTitle'
 import { DataContext } from '../../../DataContext'
@@ -10,6 +8,7 @@ import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 import FormDiv from '../../../FormElements/Containers/FormDiv'
 import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
+import EntryRefineBar from '../EntryRefineBar'
 
 const AchievementsAndCertifications = () => {
   const { methods, onSubmit, } = useContext(DataContext)
@@ -32,6 +31,8 @@ const AchievementsAndCertifications = () => {
       {fields.map((field, index) => {
         return ( // Main form logic
           <ObjectContainer key={field.id}>
+            {/* Subphase 2E — per-entry granular AI refinement (Enhance One-Liner). */}
+            <EntryRefineBar apiSection='achievements' formSection='achievementsandcertifications' index={index} variant='oneliner' />
             {/* Single-column slate glass card: achievement title stacks above
                 its description — zero horizontal overflow in the 50/50 pane. */}
             <FormDiv>

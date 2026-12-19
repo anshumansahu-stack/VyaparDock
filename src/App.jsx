@@ -17,7 +17,7 @@ import AchievementsAndCertifications from './components/Create_Resume/FormEntry/
 import Page from './components/Create_Resume/PagePreview/PageComponent/Page';
 import KarmanOMeter from './components/Karman_o_meter/KarmanOMeter';
 import KarmanResultsPage from './components/Karman_o_meter/KarmanResultsPage';
-import QuickCraft from './components/QuickCraft';
+import QuickCraft from './components/QuickCraftWorkspace/QuickCraftWorkspace';
 import Sandhaan from './components/Sandhaan';
 import VaultPage from './components/Vault/VaultPage';
 import { ROMContext, normalizePrebuiltResume, readStoredPrebuiltResume } from './components/Karman_o_meter/ROMContext';

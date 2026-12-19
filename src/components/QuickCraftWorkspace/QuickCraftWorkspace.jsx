@@ -1,0 +1,447 @@
+// Subphase 2D/2E-polish — QuickCraft split-screen workspace (/quick_craft):
+// 1/3 Master Vault palette (TAP-TO-DROP bubbles — one click appends, a second
+// click removes, live counters, 8 section colors) + 2/3 live A4 canvas (real
+// v1 Page/DataContext preview with smooth internal scrolling) with the
+// toolbar (page-overflow badge, 3-template selector, bounded 5-step
+// undo/redo, Garud JD auto-pick, Clear Canvas, Proceed-to-Editor handoff).
+// The handoff writes the assembled canonical create_resume draft (+ template +
+// optional single image) to the one-time QuickCraft storage channel that
+// CreateResume consumes on mount — the stale "Load previous progress?" dialog
+// never fires for a handoff arrival.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { toast } from 'react-toastify'
+import Swal from 'sweetalert2'
+import { useAuth } from '../Auth/AuthContext'
+import {
+  QUICKCRAFT_HANDOFF_STORAGE_KEY,
+  QUICKCRAFT_RESUME_STORAGE_KEY,
+} from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
+import {
+  QUICK_CRAFT_SECTIONS,
+  assembleDraft,
+  buildVaultBubbles,
+  currentCanvasIds,
+  emptyCanvas,
+  missingMinimumSections,
+  templateAllowsImage,
+} from './canvasModel'
+import GarudAutoSelectModal from './GarudAutoSelectModal'
+import QuickCraftCanvas from './QuickCraftCanvas'
+import QuickCraftPalette from './QuickCraftPalette'
+
+const PAGE_CLASS =
+  'min-h-[calc(100vh-5rem)] w-full bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]'
+
+const QuickCraftWorkspace = () => {
+  const { user, vault, authStatus, refreshVault } = useAuth()
+  const navigate = useNavigate()
+
+  // Bounded 5-step undo/redo board — ONE state object keeps the updaters pure
+  // (StrictMode-safe). Any new action clears the redo branch.
+  const [{ canvas, past, future }, setBoard] = useState(() => ({
+    canvas: emptyCanvas(),
+    past: [],
+    future: [],
+  }))
+  const [template, setTemplate] = useState('classic')
+  const [garudOpen, setGarudOpen] = useState(false)
+  const [highlightMissing, setHighlightMissing] = useState(false)
+  const [pageCount, setPageCount] = useState(1)
+  const sheetWrapRef = useRef(null)
+  const imageInputRef = useRef(null)
+  const jdPromptLatch = useRef(false)
+
+  const { bubblesBySection, allById } = useMemo(() => buildVaultBubbles(vault), [vault])
+  const draft = useMemo(() => assembleDraft(canvas, vault, template), [canvas, vault, template])
+
+  const commit = useCallback((nextCanvas) => {
+    setBoard((state) => ({
+      canvas: nextCanvas,
+      past: [...state.past, state.canvas].slice(-5),
+      future: [],
+    }))
+    setHighlightMissing(false)
+  }, [])
+
+  const undo = useCallback(() => {
+    setBoard((state) => {
+      if (!state.past.length) return state
+      const previous = state.past[state.past.length - 1]
+      return {
+        canvas: previous,
+        past: state.past.slice(0, -1),
+        future: [state.canvas, ...state.future].slice(0, 5),
+      }
+    })
+  }, [])
+
+  const redo = useCallback(() => {
+    setBoard((state) => {
+      if (!state.future.length) return state
+      const [next, ...rest] = state.future
+      return {
+        canvas: next,
+        past: [...state.past, state.canvas].slice(-5),
+        future: rest,
+      }
+    })
+  }, [])
+
+  // Ctrl+Z / Ctrl+Y (+ Shift+Z) — skipped while typing in a field (native undo).
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      const activeTag = document.activeElement?.tagName
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return
+      if (!(event.ctrlKey || event.metaKey)) return
+      const key = event.key.toLowerCase()
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault()
+        undo()
+      } else if (key === 'y' || (key === 'z' && event.shiftKey)) {
+        event.preventDefault()
+        redo()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [undo, redo])
+
+  // Optional JD prompt on entering QuickCraft — auto-opens the Garud modal ONCE
+  // per mount (ref latch, StrictMode-proof; queueMicrotask keeps the setState
+  // out of the effect body). Dismissible + re-openable from the toolbar.
+  useEffect(() => {
+    if (jdPromptLatch.current || authStatus !== 'authenticated' || !vault) return
+    jdPromptLatch.current = true
+    queueMicrotask(() => setGarudOpen(true))
+  }, [authStatus, vault])
+
+  // Page-overflow measurement — the A4 sheet's scrollHeight vs one page box
+  // (rAF callback so the setState stays out of the effect body). The sheet
+  // (Page's .papertoprint) is height-locked to the aspect box and clips, so
+  // scrollHeight always carries the full rendered content height.
+  const measureKey = useMemo(() => JSON.stringify(draft), [draft])
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const wrap = sheetWrapRef.current
+      if (!wrap) return
+      const sheet = wrap.querySelector('.papertoprint')
+      if (!sheet) return
+      const pageHeight = wrap.clientHeight
+      if (!pageHeight) return
+      setPageCount(Math.max(1, Math.ceil(sheet.scrollHeight / pageHeight)))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [measureKey, template])
+
+  // --- Canvas mutations (every placement/reorder/remove commits ONE undoable step) ---
+
+  const addBubble = useCallback((bubble) => {
+    if (!bubble?.id) return false
+    // Mandatory Personal Details gate (the header initializes first).
+    if (bubble.section !== 'personalDetails' && (canvas.personalDetails || []).length === 0) {
+      toast.warning('Tap Personal Details first to initialize your resume header', {
+        toastId: 'qc-gate',
+      })
+      return false
+    }
+    const section = QUICK_CRAFT_SECTIONS.find((s) => s.key === bubble.section)
+    if (!section) return false
+    const placed = canvas[section.key] || []
+    if (placed.includes(bubble.id)) return false
+    if (placed.length >= section.max) {
+      toast.warning(`${section.title} is full (max ${section.max} per resume)`, {
+        toastId: `qc-cap-${section.key}`,
+      })
+      return false
+    }
+    commit({ ...canvas, [section.key]: [...placed, bubble.id] })
+    return true
+  }, [canvas, commit])
+
+  const removePlaced = (sectionKey, id) => {
+    commit({ ...canvas, [sectionKey]: (canvas[sectionKey] || []).filter((x) => x !== id) })
+  }
+
+  const movePlaced = (sectionKey, id, direction) => {
+    const list = [...(canvas[sectionKey] || [])]
+    const from = list.indexOf(id)
+    const to = from + direction
+    if (from === -1 || to < 0 || to >= list.length) return
+    ;[list[from], list[to]] = [list[to], list[from]]
+    commit({ ...canvas, [sectionKey]: list })
+  }
+
+  // Tap-to-Drop — ONE click/tap toggles a bubble: an unplaced bubble is
+  // appended to the canvas (the Personal Details gate + strict caps are
+  // enforced by addBubble), a placed bubble is removed (the manifest tray's
+  // ✕ does the same). Both directions commit exactly ONE undoable step.
+  const toggleBubble = (bubble) => {
+    if (!bubble?.id) return
+    if ((canvas[bubble.section] || []).includes(bubble.id)) {
+      removePlaced(bubble.section, bubble.id)
+      return
+    }
+    addBubble(bubble)
+  }
+
+  const handleImageFile = (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = '' // allow re-selecting the same file
+    if (!file) return
+    if (!/^image\//.test(file.type)) {
+      toast.error('Choose an image file (photo or college logo).')
+      return
+    }
+    if (!templateAllowsImage(template)) {
+      toast.error('Image slot unavailable on center-aligned template.')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '')
+      if (!dataUrl.startsWith('data:image/')) {
+        toast.error('Could not read that image.')
+        return
+      }
+      // Max 1 per resume — a new upload REPLACES the previous image in one step.
+      commit({ ...canvas, image: dataUrl })
+      toast.success('Header image placed (max 1 per resume)')
+    }
+    reader.onerror = () => toast.error('Could not read that image file.')
+    reader.readAsDataURL(file)
+  }
+
+  const removeImage = () => commit({ ...canvas, image: null })
+
+  // Garud auto-pick result → ONE undoable canvas step. Canonical section order
+  // (Personal Details first) keeps the gate satisfied; caps/dupes/gate are
+  // re-checked client-side as a belt-and-braces mirror of the backend pruning.
+  const applyGarudSelection = useCallback((selectedIds) => {
+    let next = { ...canvas }
+    let added = 0
+    let skipped = 0
+    let gateBlocked = false
+    for (const section of QUICK_CRAFT_SECTIONS) {
+      for (const id of selectedIds?.[section.key] || []) {
+        const bubble = allById[id]
+        if (!bubble) {
+          skipped += 1
+          continue
+        }
+        if (section.key !== 'personalDetails' && (next.personalDetails || []).length === 0) {
+          gateBlocked = true
+          skipped += 1
+          continue
+        }
+        const placed = next[section.key] || []
+        if (placed.includes(bubble.id) || placed.length >= section.max) {
+          skipped += 1
+          continue
+        }
+        next = { ...next, [section.key]: [...placed, bubble.id] }
+        added += 1
+      }
+    }
+    if (gateBlocked) {
+      toast.warning('Tap Personal Details first to initialize your resume header', {
+        toastId: 'qc-gate',
+      })
+    }
+    if (added) commit(next)
+    if (added) toast.success(`Garud added ${added} bubble(s) to the canvas`)
+    if (skipped) toast.info(`${skipped} selected entr(y/ies) skipped (caps / gate / already placed)`)
+  }, [canvas, allById, commit])
+
+  const clearCanvas = () => {
+    commit(emptyCanvas())
+    toast.info('Canvas cleared — Ctrl+Z to undo')
+  }
+
+  // --- Proceed to Editor: minimums gate → SweetAlert summary → handoff ---
+  const handleProceed = async () => {
+    const missing = missingMinimumSections(canvas)
+    if (missing.length) {
+      setHighlightMissing(true)
+      await Swal.fire({
+        title: '<strong>Almost there!</strong>',
+        html:
+          `Add at least one entry to: <b>${missing.join(', ')}</b>.<br/>` +
+          `<span style='font-size:0.85em;opacity:0.7'>Missing sections are highlighted in the palette.</span>`,
+        icon: 'warning',
+        color: 'white',
+        customClass: {
+          popup: 'bg-moonwalker',
+          title: 'font-[Freeman] !text-[43px]',
+          htmlContainer: 'font-[Braah_One]',
+        },
+        confirmButtonText: '<b>Got it!</b>',
+        confirmButtonColor: '#e11d48',
+      })
+      return
+    }
+    const counts = QUICK_CRAFT_SECTIONS
+      .map((section) => `${section.title}: <b>${(canvas[section.key] || []).length}</b>`)
+      .join(' · ')
+    const imageNote =
+      canvas.image && templateAllowsImage(template) ? ' · 📷 header image included' : ''
+    const result = await Swal.fire({
+      title: '<strong>Proceed to the Editor?</strong>',
+      html:
+        `<div style='text-align:left;font-size:0.9em'>${counts}<br/>Template: <b>${template}</b>${imageNote}</div>` +
+        (pageCount > 1
+          ? `<p style='color:#fbbf24;font-size:0.85em'>⚠️ The resume overflows to ${pageCount} A4 pages — you can still proceed and trim in the editor.</p>`
+          : ''),
+      icon: 'question',
+      color: 'white',
+      showCancelButton: true,
+      customClass: {
+        popup: 'bg-moonwalker',
+        title: 'font-[Freeman] !text-[43px]',
+        htmlContainer: 'font-[Braah_One]',
+      },
+      confirmButtonText: '<b>⟶ Open in Manual Builder</b>',
+      cancelButtonText: '<b>Stay in QuickCraft</b>',
+    })
+    if (!result.isConfirmed) return
+    try {
+      sessionStorage.setItem(
+        QUICKCRAFT_RESUME_STORAGE_KEY,
+        JSON.stringify({
+          draft,
+          template,
+          image: canvas.image && templateAllowsImage(template) ? canvas.image : '',
+        }),
+      )
+      sessionStorage.setItem(QUICKCRAFT_HANDOFF_STORAGE_KEY, '1')
+    } catch {
+      // Storage unavailable — the builder's blank-hydration path takes over.
+    }
+    navigate('/create_resume')
+  }
+
+  // --- Auth gating states (guest → sign-in CTA; no vault → reload CTA) ---
+  if (authStatus === 'loading') {
+    return (
+      <div className={`${PAGE_CLASS} flex items-center justify-center px-6`}>
+        <div className='w-full max-w-md rounded-3xl border border-white/10 bg-slate-900/80 p-8 text-center backdrop-blur-md'>
+          <p className='animate-pulse font-[Poppins] text-lg font-bold text-white/70'>
+            Loading QuickCraft…
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (authStatus === 'guest' || !user) {
+    return (
+      <div className={`${PAGE_CLASS} flex items-center justify-center px-6`}>
+        <div className='max-w-md rounded-3xl border border-white/10 bg-slate-900/80 p-8 text-center backdrop-blur-md'>
+          <p className='text-4xl' aria-hidden='true'>⚡</p>
+          <h1 className='mt-3 font-[Poppins] text-xl font-bold text-white'>
+            QuickCraft needs your Master Vault
+          </h1>
+          <p className='mt-2 text-sm leading-relaxed text-white/55'>
+            Sign in with Google from the navbar — QuickCraft builds your resume
+            visually from the entries saved in your Master Profile Vault.
+          </p>
+          <Link
+            to='/vault'
+            className='mt-4 inline-block rounded-full border border-indigo-300/50 bg-indigo-500/25 px-5 py-2 text-xs font-bold text-indigo-100 transition-all hover:bg-indigo-500/40'
+          >
+            Open the Master Vault →
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  if (!vault) {
+    return (
+      <div className={`${PAGE_CLASS} flex items-center justify-center px-6`}>
+        <div className='max-w-md rounded-3xl border border-white/10 bg-slate-900/80 p-8 text-center backdrop-blur-md'>
+          <p className='text-4xl' aria-hidden='true'>🗄️</p>
+          <h1 className='mt-3 font-[Poppins] text-xl font-bold text-white'>
+            No Master Vault loaded
+          </h1>
+          <p className='mt-2 text-sm leading-relaxed text-white/55'>
+            Your vault hasn't loaded yet (or is empty). Reload it, or add
+            entries in the Master Vault first.
+          </p>
+          <div className='mt-4 flex flex-wrap justify-center gap-2'>
+            <button
+              type='button'
+              onClick={() => refreshVault?.()}
+              className='cursor-pointer rounded-full border border-indigo-300/50 bg-indigo-500/25 px-5 py-2 text-xs font-bold text-indigo-100 transition-all hover:bg-indigo-500/40'
+            >
+              ↻ Reload Vault
+            </button>
+            <Link
+              to='/vault'
+              className='rounded-full border border-white/15 bg-white/5 px-5 py-2 text-xs font-bold text-white/70 transition-all hover:bg-white/10 hover:text-white'
+            >
+              Open Master Vault →
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const canUndo = past.length > 0
+  const canRedo = future.length > 0
+
+  // --- Split-screen workspace: 1/3 palette + 2/3 canvas ---
+  return (
+    <div className={`${PAGE_CLASS} flex flex-col`}>
+      <div className='flex w-full flex-1 flex-col gap-4 px-4 py-4 lg:h-[calc(100vh-5rem)] lg:flex-row lg:overflow-hidden lg:px-6'>
+        {/* Left column (w-1/3 on desktop) — tap-to-drop Master Vault bubbles */}
+        <aside className='w-full lg:w-1/3 lg:min-h-0'>
+          <QuickCraftPalette
+            bubblesBySection={bubblesBySection}
+            canvas={canvas}
+            template={template}
+            highlightMissing={highlightMissing}
+            onToggleBubble={toggleBubble}
+            onImageFile={handleImageFile}
+            onRemoveImage={removeImage}
+            imageInputRef={imageInputRef}
+          />
+        </aside>
+
+        {/* Right column (w-2/3 on desktop) — toolbar + live A4 canvas */}
+        <main className='no-scrollbar w-full lg:w-2/3 lg:min-h-0 lg:overflow-y-auto'>
+          <QuickCraftCanvas
+            canvas={canvas}
+            draft={draft}
+            allById={allById}
+            template={template}
+            pageCount={pageCount}
+            sheetWrapRef={sheetWrapRef}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onTemplateChange={setTemplate}
+            onUndo={undo}
+            onRedo={redo}
+            onClear={clearCanvas}
+            onProceed={handleProceed}
+            onGarud={() => setGarudOpen(true)}
+            onRemovePlaced={removePlaced}
+            onMovePlaced={movePlaced}
+          />
+        </main>
+      </div>
+
+      {/* ✨ Garud JD Auto-Pick modal (auto-opens once on entry; re-openable) */}
+      <GarudAutoSelectModal
+        open={garudOpen}
+        onClose={() => setGarudOpen(false)}
+        vault={vault}
+        currentCanvasIds={currentCanvasIds(canvas)}
+        onApply={applyGarudSelection}
+      />
+    </div>
+  )
+}
+
+export default QuickCraftWorkspace

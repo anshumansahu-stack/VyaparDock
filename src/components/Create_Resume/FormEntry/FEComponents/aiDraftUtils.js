@@ -11,7 +11,7 @@
 
 // Explicit .js extension keeps this module valid plain-ESM (Node-testable)
 // while remaining fully compatible with the Vite resolver.
-import { capitalizeTag, sanitizeSkillTagList } from '../../utils/tagUtils.js'
+import { sanitizeSkillTagList } from '../../utils/tagUtils.js'
 
 // Explicit review statuses enforced on every Garud AI generated entry. The
 // builder blocks final submission & PDF export while ANY entry is still
@@ -338,6 +338,16 @@ export const PENDING_SKILLS_STORAGE_KEY = 'vyapardock_pending_skills'
 // popover) can never re-trigger on a page refresh or back-navigation.
 export const KARMAN_HANDOFF_STORAGE_KEY = 'vyapardock_karman_handoff'
 
+// Subphase 2D — QuickCraft "Proceed to Editor" handoff. QuickCraftWorkspace
+// writes the assembled canonical create_resume draft (plus the selected
+// template and the optional single image data URL) to
+// QUICKCRAFT_RESUME_STORAGE_KEY and sets this ONE-TIME flag; CreateResume
+// consumes BOTH exactly once per mount in its render-phase karmanEntryRef
+// init, so the builder hydrates the canvas draft directly — the stale
+// "Load previous progress?" dialog never fires for the handoff arrival.
+export const QUICKCRAFT_HANDOFF_STORAGE_KEY = 'vyapardock_quickcraft_handoff'
+export const QUICKCRAFT_RESUME_STORAGE_KEY = 'vyapardock_quickcraft_resume'
+
 // Fallback semantic category matching the backend's _DEFAULT_SKILL_CATEGORY.
 const DEFAULT_SKILL_CATEGORY = 'Tools & Platforms'
 
@@ -398,10 +408,14 @@ export const persistPendingSkillGroups = (groups) => {
 }
 
 // Merges accepted skill strings into a technicalskills array (the exact
-// [{ category, skillList }] shape react-hook-form stores): case-insensitive
-// dedupe against EVERY existing category, appends to the matching category
-// (case-insensitive) or creates a clean new category object when absent —
-// zero [VERIFY] text ever touches the CV. Returns a NEW array.
+// [{ category, skillList }] shape react-hook-form stores): every incoming tag
+// runs through sanitizeSkillTagList (Subphase 2E tag audit — accepted skills
+// NEVER bypass the canonical sanitizer: compound/invalid strings are split
+// into valid smaller tags and every tag lands in canonical casing, e.g.
+// "fastAPI" -> "FastAPI"), then case-insensitive dedupe against EVERY existing
+// category, appends to the matching category (case-insensitive) or creates a
+// clean new category object when absent — zero [VERIFY] text ever touches the
+// CV. Returns a NEW array.
 export const mergeSkillsIntoTechnicalSkills = (technicalSkills, category, skills) => {
   const base = (Array.isArray(technicalSkills) ? technicalSkills : []).map((item = {}) => ({
     category: typeof item.category === 'string' ? item.category : '',
@@ -413,12 +427,17 @@ export const mergeSkillsIntoTechnicalSkills = (technicalSkills, category, skills
   const additions = []
   const incoming = Array.isArray(skills) ? skills : [skills]
   incoming.forEach((raw) => {
-    // Accepted skills always land capitalized (first letter uppercase while
-    // internal camelCase/acronyms are preserved, e.g. "fastAPI" -> "FastAPI").
-    const skill = capitalizeTag(typeof raw === 'string' ? raw.trim() : '')
-    if (!skill || takenLower.has(skill.toLowerCase())) return
-    takenLower.add(skill.toLowerCase())
-    additions.push(skill)
+    // Subphase 2E tag audit fix: the per-skill ＋ Add / ＋ Add All accept path
+    // now routes EVERY incoming tag through sanitizeSkillTagList — compound or
+    // invalid strings split into valid smaller tags and canonical casing
+    // (canonicalTags.json first, then the first-letter fallback) is applied by
+    // the sanitizer itself, so no Garud suggestion can ever bypass it.
+    const parts = sanitizeSkillTagList([typeof raw === 'string' ? raw.trim() : ''])
+    parts.forEach((skill) => {
+      if (!skill || takenLower.has(skill.toLowerCase())) return
+      takenLower.add(skill.toLowerCase())
+      additions.push(skill)
+    })
   })
   if (additions.length === 0) return base
   const targetName =

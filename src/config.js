@@ -24,6 +24,10 @@ export const AUTH_LOGOUT_ENDPOINT = `${apiBaseUrl}/api/auth/logout`;
 export const VAULT_ENDPOINT = `${apiBaseUrl}/api/vault`;
 // Subphase 2C - Garud smart project ingestion (README / proof-of-work analysis).
 export const PROJECT_INGEST_ENDPOINT = `${apiBaseUrl}/api/vault/projects/ingest`;
+// Subphase 2D - QuickCraft Garud JD auto-select (vault-only selection).
+export const QUICKCRAFT_AUTOSELECT_ENDPOINT = `${apiBaseUrl}/api/vault/quickcraft/auto-select`;
+// Subphase 2E - per-entry granular AI refinement (/create_resume entry cards).
+export const REFINE_ENTRY_ENDPOINT = `${apiBaseUrl}/api/resume/refine-entry`;
 
 const config = {
   apiBaseUrl,

@@ -16,6 +16,8 @@ import {
   applyTagSanitization,
   collectPendingGarudEntries,
   KARMAN_HANDOFF_STORAGE_KEY,
+  QUICKCRAFT_HANDOFF_STORAGE_KEY,
+  QUICKCRAFT_RESUME_STORAGE_KEY,
 } from './FormEntry/FEComponents/aiDraftUtils'
 import { API_BASE_URL } from '../../config'
 import { serializeResumeToText } from './utils/serializeResume'
@@ -75,6 +77,10 @@ const CreateResume = () => {
   // remount). Never triggered from an effect.
   const garudDraftNoticeRef = useRef(false)
 
+  // Subphase 2D latch for the "QuickCraft resume loaded into the editor"
+  // toast (same StrictMode double-mount proof as the Garud notice above).
+  const quickCraftNoticeRef = useRef(false)
+
   // Path-A auto-open gate for the Garud popover: flipped true ONLY when a
   // Garud draft handoff arrives DIRECTLY from /karman_o_meter. Path-B
   // arrivals (Home / other routes, refreshes) keep it false, so the FAB
@@ -91,20 +97,26 @@ const CreateResume = () => {
   // refresh or back-navigation as a Karman arrival).
   const karmanEntryRef = useRef(null)
   if (karmanEntryRef.current === null) {
+    // Subphase 2D — consume BOTH one-time handoff flags (Karman Path A and
+    // the QuickCraft "Proceed to Editor" handoff) exactly once per fiber.
     let karmanHandoff = null
+    let quickCraftHandoff = null
     try {
       karmanHandoff = sessionStorage.getItem(KARMAN_HANDOFF_STORAGE_KEY)
+      quickCraftHandoff = sessionStorage.getItem(QUICKCRAFT_HANDOFF_STORAGE_KEY)
     } catch {
       // storage may be unavailable; ignore
     }
-    if (karmanHandoff) {
-      try {
-        sessionStorage.removeItem(KARMAN_HANDOFF_STORAGE_KEY)
-      } catch {
-        // storage may be unavailable; ignore
-      }
+    try {
+      if (karmanHandoff) sessionStorage.removeItem(KARMAN_HANDOFF_STORAGE_KEY)
+      if (quickCraftHandoff) sessionStorage.removeItem(QUICKCRAFT_HANDOFF_STORAGE_KEY)
+    } catch {
+      // storage may be unavailable; ignore
     }
-    karmanEntryRef.current = { fromKarman: karmanHandoff === '1' }
+    karmanEntryRef.current = {
+      fromKarman: karmanHandoff === '1',
+      fromQuickCraft: quickCraftHandoff === '1',
+    }
   }
 
   // Interactive staging pool for the backend's suggested_skill_groups —
@@ -216,6 +228,40 @@ const CreateResume = () => {
         // a badge-only unread state.
         setGarudAutoOpen(true)
         return cleanDraft
+      }
+      // Subphase 2D — QuickCraft handoff: the assembled canonical draft
+      // (sessionStorage 'vyapardock_quickcraft_resume', written by
+      // QuickCraftWorkspace's "Proceed to Editor") hydrates the form DIRECTLY
+      // on a flagged arrival — the load gate below skips the stale "Load
+      // previous progress?" dialog exactly like the Karman Path-A flow.
+      // Every entry is user-curated on the canvas, so the Garud review gate
+      // is pre-satisfied: aiStatus flips to 'accepted' (no pending-review
+      // block on final submission). The optional template + single image ride
+      // alongside the draft — imageUrl is re-injected AFTER normalizeAiDraft
+      // (which only rebuilds the strict 13 scalar keys) and only on the two
+      // left-aligned templates (classic hides the image slot).
+      const fromQuickCraft = karmanEntryRef.current?.fromQuickCraft === true
+      if (fromQuickCraft) {
+        const qcRaw = sessionStorage.getItem(QUICKCRAFT_RESUME_STORAGE_KEY)
+        if (qcRaw) {
+          const qcPayload = JSON.parse(qcRaw)
+          const qcDraft = normalizeAiDraft(qcPayload?.draft ?? qcPayload)
+          ;['education', 'experiences', 'projects', 'responsibilities', 'achievementsandcertifications'].forEach((section) => {
+            qcDraft[section] = (qcDraft[section] || []).map((item) => ({ ...item, aiStatus: 'accepted' }))
+          })
+          const qcTemplate = typeof qcPayload?.template === 'string' && RESUME_TEMPLATE_IDS.includes(qcPayload.template)
+            ? qcPayload.template
+            : ''
+          const qcImage = typeof qcPayload?.image === 'string' ? qcPayload.image : ''
+          if (qcImage && qcTemplate && qcTemplate !== 'classic') qcDraft.imageUrl = qcImage
+          if (qcTemplate) setSelectedTemplate(qcTemplate)
+          localStorage.setItem('vyapardock_resume_cache', JSON.stringify(qcDraft))
+          if (!quickCraftNoticeRef.current) {
+            quickCraftNoticeRef.current = true
+            toast.success('QuickCraft resume loaded into the editor')
+          }
+          return qcDraft
+        }
       }
       // Path B (and the Path-A manual suggestedSkills handoff): the form
       // hydrates BLANK on first render — the StrictMode-proof load-gate
@@ -462,7 +508,7 @@ const CreateResume = () => {
   useEffect(() => {
     if (loadGateRef.current) return
     loadGateRef.current = true
-    if (karmanEntryRef.current?.fromKarman) return
+    if (karmanEntryRef.current?.fromKarman || karmanEntryRef.current?.fromQuickCraft) return
     const runLoadGate = async () => {
       try {
         const saved = localStorage.getItem('vyapardock_resume_cache')

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import { useFieldArray, useWatch } from 'react-hook-form'
 import FormLabel from '../../../FormElements/FormAuxiliaries/FormLabel'
 import TextEntry from '../../../FormElements/EntryFields/TextEntry'
@@ -15,11 +15,12 @@ import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
 import GarudFieldButton from '../GarudFieldButton'
+import EntryRefineBar from '../EntryRefineBar'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
 const PositionsOfResponsibility = () => {
-    const { Data, setData, liveData, methods, onSubmit, } = useContext(DataContext)
+    const { methods, onSubmit } = useContext(DataContext)
 
     const { fields, append, remove } = useFieldArray({
         control: methods.control,
@@ -106,6 +107,8 @@ const PositionsOfResponsibility = () => {
 
                 return ( // Main form logic
                     <ObjectContainer key={field.id}>
+                        {/* Subphase 2E — per-entry granular AI refinement (Enhance One-Liner). */}
+                        <EntryRefineBar apiSection='positionsOfResponsibility' formSection='responsibilities' index={index} variant='oneliner' />
                         {/* Single-column slate glass card: every responsibility field flows in one
                             logical top-to-bottom order inside a single FormDiv — the legacy
                             split left/right FormDiv columns are gone. */}
