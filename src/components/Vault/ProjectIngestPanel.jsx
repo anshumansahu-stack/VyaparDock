@@ -12,6 +12,10 @@
 //     validation + Google Drive sharing hint, and an optional notes textarea →
 //     "✨ Summarize Proof with Garud" (same endpoint; the backend fetches safe
 //     URL metadata with a graceful private/blocked fallback).
+// FINAL v2 polish — the response's extractedTitle / extractedStartDate /
+// extractedEndDate (deterministically validated anti-fabrication metadata) are
+// auto-filled into the EMPTY corresponding project fields; user-entered data
+// is never overwritten.
 // projectType / proofUrl / sourceNotes persist into the draft project entry via
 // onChange → PUT /api/vault (vault_store._apply_project_extensions).
 import { useRef, useState } from 'react'
@@ -107,6 +111,36 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
     onChange('skillstack', mergedTags.join(', '))
   }
 
+  // FINAL v2 polish — README metadata auto-fill: NON-EMPTY extractedTitle /
+  // extractedStartDate / extractedEndDate land in the EMPTY corresponding
+  // project fields only (user-entered data is NEVER overwritten). The backend
+  // deterministically blanks anything not explicitly stated in the source
+  // (title must appear verbatim; dates must match YYYY-MM / YYYY-MM-DD and
+  // appear in the source; "Present" only for an explicitly ongoing project),
+  // so auto-fill can never fabricate. An ongoing project's endDate stays
+  // locked to "Present" by the v1 isCurrent invariant, so it is skipped there.
+  const autoFillExtractedMetadata = (data) => {
+    const filledFields = []
+    const extractedTitle = String(data?.extractedTitle || '').trim()
+    if (extractedTitle && !String(project.projecttitle || '').trim()) {
+      onChange('projecttitle', extractedTitle)
+      filledFields.push('title')
+    }
+    const extractedStart = String(data?.extractedStartDate || '').trim()
+    if (extractedStart && !String(project.startDate || '').trim()) {
+      onChange('startDate', extractedStart)
+      filledFields.push('start date')
+    }
+    const extractedEnd = String(data?.extractedEndDate || '').trim()
+    if (extractedEnd && !project.isCurrent && !String(project.endDate || '').trim()) {
+      onChange('endDate', extractedEnd)
+      filledFields.push('end date')
+    }
+    if (filledFields.length > 0) {
+      toast.info(`📌 Garud auto-filled the ${filledFields.join(', ')} from the README`)
+    }
+  }
+
   const runIngest = async () => {
     const notes = projectType === 'technical' ? rawText.trim() : String(sourceNotes).trim()
     const trimmedUrl = proofUrl.trim()
@@ -145,6 +179,9 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
       }
       setResult(data)
       appendBullets(data?.bullets || [])
+      // FINAL v2 polish — surface the explicitly-stated README title/timeline
+      // in the EMPTY project fields (never overwriting user data).
+      autoFillExtractedMetadata(data)
       toast.success(
         `Garud drafted ${(data?.bullets || []).length} bullet(s)` +
           (data?.suggestedSkills?.length

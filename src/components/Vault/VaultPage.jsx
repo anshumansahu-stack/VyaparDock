@@ -17,6 +17,7 @@ import { completionColor } from '../Auth/completionColor'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
 import { VAULT_SEED_STORAGE_FLAG, buildDummyVaultPayload } from './vaultDummySeed'
 import ProjectIngestPanel from './ProjectIngestPanel'
+import VaultEnhanceButton from './VaultEnhanceButton'
 
 // The exact 13-key create_resume personalDetails schema (labels mirror the
 // builder's PersonalDetails step).
@@ -54,7 +55,11 @@ const ENTRY_SECTIONS = [
       { key: 'isCurrent', label: 'Currently studying here', type: 'checkbox' },
       { key: 'endDate', label: 'End Date', placeholder: 'YYYY-MM-DD or Present' },
       { key: 'cgpa', label: 'CGPA' },
-      { key: 'edudescription', label: 'Description', type: 'textarea' },
+      // FINAL v2 polish — the education Description field was removed from the
+      // editor. The canonical `edudescription` key STAYS in the emptyItem
+      // shape + the backend vault schema, so the create_resume / quick_craft /
+      // karman_o_meter contracts remain 100% backward-compatible (stored
+      // values simply round-trip as "" — nothing is dropped on save).
     ],
   },
   {
@@ -138,6 +143,44 @@ const CURRENT_END_DATE_SECTIONS = new Set([
   'projects',
   'responsibilities',
 ])
+
+// FINAL v2 polish — per-entry AI enhancement config (POST /api/resume/refine-
+// entry via VaultEnhanceButton). Professional Experience + Projects get the
+// bullet organizer's balanced default ('moderate' — 2-3 crisp ATS bullets
+// preserving every fact/number); Positions of Responsibility + Achievements &
+// Certifications get the 1-2 line 'enhance_oneliner' sharpener. fieldKey =
+// the description field the backend refines (guardrail-validated, zero
+// hallucination — facts/numbers preserved, fabricated metrics stripped).
+const ENHANCE_CONFIG = {
+  experiences: {
+    apiSection: 'experiences',
+    fieldKey: 'jobdescription',
+    mode: 'moderate',
+    label: '✨ Enhance with AI',
+    hint: 'Organize the description into crisp ATS bullets — facts & numbers preserved',
+  },
+  projects: {
+    apiSection: 'projects',
+    fieldKey: 'projectdescription',
+    mode: 'moderate',
+    label: '✨ Enhance with AI',
+    hint: 'Organize the description into crisp ATS bullets — facts & numbers preserved',
+  },
+  responsibilities: {
+    apiSection: 'positionsOfResponsibility',
+    fieldKey: 'posdescription',
+    mode: 'enhance_oneliner',
+    label: '✨ Enhance One-Liner',
+    hint: 'Sharpen into 1-2 crisp lines — every fact & number preserved',
+  },
+  achievements: {
+    apiSection: 'achievements',
+    fieldKey: 'achdesc',
+    mode: 'enhance_oneliner',
+    label: '✨ Enhance One-Liner',
+    hint: 'Sharpen into 1-2 crisp lines — every fact & number preserved',
+  },
+}
 
 // --- Draft conversion -------------------------------------------------------
 // Vault items store skill tags as ARRAYS; the editor edits them as one
@@ -279,9 +322,10 @@ const VaultPage = () => {
   //   • running `window.seedVaultDummyData()` in DevTools, OR
   //   • setting the localStorage flag and reloading
   // populates the 7-section form with the exact dummy baseline and persists it
-  // via updateVault → PUT /api/vault (MongoDB). The seeded profile scores 83%
-  // completion, so the Naukri-style ring flips green immediately. Guests hit
-  // the 401 error path with a visible toast until they sign in.
+  // via updateVault → PUT /api/vault (MongoDB). The seeded stress profile
+  // (13/13 personal keys + 10 valid entries per section) scores exactly 100%
+  // under the FINAL v2 completion model, so the Naukri-style ring flips green
+  // immediately. Guests hit the 401 error path with a visible toast until they sign in.
   useEffect(() => {
     const seedVaultDummyData = async () => {
       try {
@@ -413,8 +457,10 @@ const VaultPage = () => {
     if (saving) return
     setSaving(true)
     try {
-      const data = await updateVault(draftToVault(draft))
-      toast.success(`Vault saved — completion ${data?.completion ?? completion}%`)
+      await updateVault(draftToVault(draft))
+      // FINAL v2 polish — the save toast is simply "Vault saved"; the live
+      // completion ring in the header already surfaces the percentage.
+      toast.success('Vault saved')
     } catch (error) {
       toast.error(error?.message || 'Vault save failed')
     } finally {
@@ -566,6 +612,28 @@ const VaultPage = () => {
                         />
                       ))}
                     </div>
+                    {/* FINAL v2 polish — per-entry AI enhancement (per-button
+                        spinner, error toast, guardrail warnings, one-click
+                        undo). Sits directly under the description field grid;
+                        for Projects it stacks above the ingestion panel. */}
+                    {ENHANCE_CONFIG[section.key] && (
+                      <VaultEnhanceButton
+                        section={ENHANCE_CONFIG[section.key].apiSection}
+                        fieldKey={ENHANCE_CONFIG[section.key].fieldKey}
+                        mode={ENHANCE_CONFIG[section.key].mode}
+                        label={ENHANCE_CONFIG[section.key].label}
+                        hint={ENHANCE_CONFIG[section.key].hint}
+                        entry={item}
+                        onApply={(value) =>
+                          setEntryField(
+                            section.key,
+                            index,
+                            ENHANCE_CONFIG[section.key].fieldKey,
+                            value
+                          )
+                        }
+                      />
+                    )}
                     {section.key === 'projects' && (
                       <ProjectIngestPanel
                         project={item}
