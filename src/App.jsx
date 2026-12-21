@@ -18,7 +18,7 @@ import Page from './components/Create_Resume/PagePreview/PageComponent/Page';
 import KarmanOMeter from './components/Karman_o_meter/KarmanOMeter';
 import KarmanResultsPage from './components/Karman_o_meter/KarmanResultsPage';
 import QuickCraft from './components/QuickCraftWorkspace/QuickCraftWorkspace';
-import Sandhaan from './components/Sandhaan';
+import SandhaanWorkspace from './components/Sandhaan/SandhaanWorkspace';
 import VaultPage from './components/Vault/VaultPage';
 import { ROMContext, normalizePrebuiltResume, readStoredPrebuiltResume } from './components/Karman_o_meter/ROMContext';
 import { ToastContainer } from 'react-toastify';
@@ -174,12 +174,13 @@ const router = createBrowserRouter([
       </UniversalWrapper>
   },
   {
-    // Subphase 2A — Sandhaan (search / discovery): themed under-construction view.
+    // Phase 3B — Sandhaan (VyaparSearch): full 2-column job-search & vault
+    // skill-matching workspace (the Navbar brand morph to "Search." is unchanged).
     path: '/sandhaan',
     element:
       <UniversalWrapper>
         <Navbar></Navbar>
-        <Sandhaan></Sandhaan>
+        <SandhaanWorkspace></SandhaanWorkspace>
       </UniversalWrapper>
   },
   {

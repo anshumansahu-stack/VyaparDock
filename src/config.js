@@ -35,6 +35,15 @@ export const VAULT_ARTIFACT_COVER_ENDPOINT = `${apiBaseUrl}/api/vault/artifacts/
 export const VAULT_ARTIFACT_DELETE_ENDPOINT = (bucket, itemId) =>
   `${apiBaseUrl}/api/vault/artifacts/${encodeURIComponent(bucket)}/${encodeURIComponent(itemId)}`;
 
+// Phase 3B - Sandhaan (VyaparSearch) job-search workspace endpoints.
+// Profile skills / save-jd ride the session cookie (credentials: 'include');
+// the skill library + normalize endpoints are public.
+export const SANDHAAN_PROFILE_SKILLS_ENDPOINT = `${apiBaseUrl}/api/sandhaan/profile-skills`;
+export const SANDHAAN_SEARCH_ENDPOINT = `${apiBaseUrl}/api/sandhaan/search`;
+export const SANDHAAN_SAVE_JD_ENDPOINT = `${apiBaseUrl}/api/sandhaan/save-jd`;
+export const SKILLS_LIBRARY_ENDPOINT = `${apiBaseUrl}/api/skills/library`;
+export const SKILLS_NORMALIZE_ENDPOINT = `${apiBaseUrl}/api/skills/normalize`;
+
 const config = {
   apiBaseUrl,
   karmanMeterEndpoint: `${apiBaseUrl}/karman_o_meter`,

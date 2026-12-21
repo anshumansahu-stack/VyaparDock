@@ -111,11 +111,22 @@ AI_Resume_Analyser/
 │   ├── ROADMAP.md                       # v1.0 -> v2.0 product roadmap
 │   └── src/
 │       ├── main.jsx / App.jsx           # Router + global ToastContainer
-│       ├── config.js                    # API_BASE_URL, karmanMeterEndpoint, generateResumeDraftEndpoint
+│       ├── config.js                    # API_BASE_URL + all /api endpoints (auth, vault,
+│       │                                # sandhaan job search, skills library/normalize)
 │       ├── index.css                    # Tailwind v4 + @media print A4 vector pipeline
 │       ├── assets/                      # Hero/background images, icons
 │       └── components/
 │           ├── Home/                    # Landing page (Hero, Main/Secondary content)
+│           ├── Auth/                    # Google OAuth context, session cookie, CompletionRing
+│           ├── Vault/                   # Master Profile Vault editor + artifact storage tabs
+│           ├── QuickCraftWorkspace/     # Visual drag & drop CV builder + Garud JD auto-pick
+│           ├── Sandhaan/                # Phase 3B — VyaparSearch job-search workspace
+│           │   ├── SandhaanWorkspace.jsx#   2-column search UI (chips, feed, drawer, handoffs)
+│           │   ├── SkillPanel.jsx       #   "Skills That I Have" pill engine + library search
+│           │   ├── JobFilters.jsx       #   Experience / salary / date / work-mode filters
+│           │   ├── JobCard.jsx          #   Job card + color-coded Karman Match % badge
+│           │   ├── JobDetailDrawer.jsx  #   Karman skill-gap breakdown + Save/QuickCraft/Karman CTAs
+│           │   └── sandhaanApi.js       #   fetch wrappers (credentials: 'include') + JD text composer
 │           ├── Karman_o_meter/          # NLP audit UI
 │           │   ├── KarmanOMeter.jsx     #   /analyse submit (resume_file | resume_text)
 │           │   ├── KarmanResultsPage.jsx#   Dual-score gauge, What-If simulator, Garud handoff
@@ -134,11 +145,20 @@ AI_Resume_Analyser/
 │               │   └── TemplateSwitcher.jsx  # Classic Serif / Modern Teal / Executive Minimal
 │               └── utils/serializeResume.js  # Zero-upload re-audit text serializer
 └── VyaparDock_Backend/                  # REST API — FastAPI + Python 3.12
-    ├── main.py                          # /health, /analyse (+aliases), /generate-resume-draft
+    ├── main.py                          # /health, /analyse (+aliases), /generate-resume-draft,
+    │                                    # + auth / vault / resume / sandhaan routers
+    ├── database.py                      # Lazy async motor singleton (503-degrades without MONGODB_URI)
+    ├── auth_session.py / auth_routes.py # Google OAuth + HS256 session cookie surface
+    ├── auth_vault_schemas.py            # Pydantic contracts (vault, artifacts, ingest, refine)
+    ├── vault_store.py / vault_routes.py # Master Profile Vault + 10-slot artifact buckets
+    ├── resume_routes.py                 # POST /api/resume/refine-entry
+    ├── sandhaan_routes.py               # Phase 3A/3B — profile-skills, skills library/normalize,
+    │                                    # job search, one-click save-jd
+    ├── sandhaan_schemas.py              # Sandhaan Pydantic contracts (search/job card/save-jd)
     ├── requirements.txt                 # fastapi, uvicorn, pymupdf, pdfplumber, scikit-learn,
-    │                                    # nltk, wordninja, openai, python-dotenv, ...
+    │                                    # nltk, wordninja, openai, motor, httpx, ...
     ├── render.yaml                      # Render deploy config (NLTK data in buildCommand)
-    ├── .env.example                     # NVIDIA_API_KEY / BASE_URL / model templates
+    ├── .env.example                     # NVIDIA / MongoDB / Google / JOOBLE_API_KEY / cache TTL templates
     ├── test_api.py                      # Endpoint integration tests
     └── pipeline/
         ├── step1_pdfExtractor.py        # Multi-stage PyMuPDF/pdfplumber fallback chain
@@ -147,8 +167,14 @@ AI_Resume_Analyser/
         ├── step4_keywordGap.py          # Skill isolation + POS-filtered keyword gaps
         ├── step5_schemas.py             # Pydantic request/response contracts
         ├── step6_resumeGenerator.py     # NVIDIA NIM drafting + schema sanitizer
-        ├── skillWords/                  # Approved skill taxonomy (skill_terms.json)
-        └── test.py                      # Pipeline unit tests (Steps 1-8)
+        ├── step7_projectIngest.py       # Garud README/proof project ingestion
+        ├── step8_quickcraftAutoSelect.py# Garud JD auto-select for QuickCraft
+        ├── step9_entryRefiner.py        # Per-entry granular refinement
+        ├── sandhaan_engine.py           # Phase 3B — skillBags extractor, master skill library,
+        │                                # Jooble/Adzuna providers + seeded fallback, on-demand
+        │                                # lazy TTL job cache, spam pruner, Karman job scorer
+        ├── skillWords/                  # Approved skill taxonomy (skill_terms.json, canonicalTags.json)
+        └── test.py                      # Pipeline unit tests (Steps 1-19)
 ```
 
 ---
@@ -218,7 +244,7 @@ VyaparDock v1.0 was scoped from a **26-response user survey at NIT Warangal**, w
 | Module | What it does |
 |---|---|
 | 🗄️ **Living Career Vault** | Persistent master profile; quick-log rough notes and Garud converts them into quantified ATS-ready STAR bullets, auto-selecting the highest-matching subset per JD |
-| 🔍 **Sandhaan** (Adzuna live job search) | Live job cards queried from your extracted skill profile & location, with instant Karman Match % badges and 1-click "Tailor CV with Garud" handoff |
+| 🔍 **Sandhaan / VyaparSearch** *(shipped — Phase 3B)* | 2-column job-search workspace: Jooble live search behind a 30-min on-demand lazy cache, vault skill-bag pill matching, Karman Match % badges, spam/dedupe pruning, one-click save to Vault JD Storage and 1-click "Tailor Resume in QuickCraft" / "Open in Karman-o-Meter" handoffs |
 | 🛡️ **Scam / Legit Job Detection** | Rule-based + LLM classifier flagging upfront-fee traps, spoofed domains and vague unpaid-bond offers in postings, calls/SMS and offer letters |
 
 ---

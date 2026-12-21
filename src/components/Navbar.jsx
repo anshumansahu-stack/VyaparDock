@@ -29,7 +29,7 @@ const Navbar = () => {
       {/* Subphase 2B — the brand IS the home link (the standalone "Home"
           navbar item was removed); clicking Vyapar[Suffix] navigates to /. */}
       <button type='button' onClick={() => navigate('/')} aria-label='VyaparDock home'
-        className=" font-['Freeman'] font-bold text-[43px] text-left pl-3 w-[6em] absolute cursor-pointer">
+        className=" font-['Freeman'] font-bold text-[43px] text-left pl-3 w-[10em] absolute cursor-pointer">
         <TypeAnimation
           sequence={[
             'Vyapar',
