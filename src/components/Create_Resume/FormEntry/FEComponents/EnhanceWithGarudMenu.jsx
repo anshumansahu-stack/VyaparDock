@@ -21,10 +21,12 @@
 // pre-enhancement description onto `past` (oldest dropped past 5) and CLEARS
 // `future`; Undo/Redo move values between the stacks. The menu closes on every
 // selection; the trigger shows a spinner and locks the menu while in flight.
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { DataContext } from '../../DataContext'
 import { REFINE_ENTRY_ENDPOINT } from '../../../../config'
+import { beginGarudRequest, endGarudRequest } from '../../../../utils/garudRequests'
+import { allowClick } from '../../../../utils/clickGuard'
 
 const MAX_HISTORY = 5
 
@@ -56,14 +58,6 @@ const ENHANCE_ACTIONS = [
   },
 ]
 
-const persistDraftCache = (methods) => {
-  try {
-    localStorage.setItem('vyapardock_resume_cache', JSON.stringify(methods.getValues()))
-  } catch {
-    // storage may be unavailable; ignore
-  }
-}
-
 const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
   const { methods } = useContext(DataContext) || {}
   const [open, setOpen] = useState(false)
@@ -71,6 +65,9 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
   const [past, setPast] = useState([]) // pre-enhancement description snapshots (≤ 5)
   const [future, setFuture] = useState([]) // undone snapshots (cleared on new enhance)
   const containerRef = useRef(null)
+  // Per-INSTANCE spam-guard key (each entry's menu is its own click window) —
+  // useId is the purity-safe, stable per-instance primitive.
+  const guardKey = useId()
 
   // Close on outside click / tap (event-handler setState only — the
   // react-hooks/set-state-in-effect rule never fires).
@@ -95,7 +92,6 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
 
   const writeValue = (value) => {
     methods.setValue(fieldPath, value, { shouldDirty: true, shouldTouch: true })
-    persistDraftCache(methods)
   }
 
   // --- 1/2. Undo / Redo over the bounded 5-step per-entry history -----------
@@ -123,11 +119,14 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
 
   // --- 3–6. The four Garud enhancement actions ------------------------------
   const runEnhance = async (action) => {
+    if (!allowClick(`${guardKey}-${action.id}`)) return
     if (busyMode) return
     const entry = methods.getValues(`${formSection}.${index}`) || {}
     const previousValue = String(entry?.[fieldKey] ?? '')
     setBusyMode(action.id)
     setOpen(false) // close cleanly upon selection
+    // Guardrail 1 — the shared counter locks Save/Finalize/PDF app-wide.
+    beginGarudRequest()
     try {
       const response = await fetch(REFINE_ENTRY_ENDPOINT, {
         method: 'POST',
@@ -169,6 +168,7 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
     } catch (error) {
       toast.error(error?.message || 'Something went wrong while enhancing this entry.')
     } finally {
+      endGarudRequest()
       setBusyMode(null)
     }
   }

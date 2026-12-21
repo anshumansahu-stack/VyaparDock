@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
@@ -15,6 +15,8 @@ import {
   applyTagSanitization,
 } from './aiDraftUtils'
 import { sanitizeSkillTagList, capitalizeTag } from '../../utils/tagUtils'
+import { useGarudRequestsActive } from '../../../../utils/garudRequests'
+import { allowClick } from '../../../../utils/clickGuard'
 
 // NOTE: the "Integrate missing JD keywords" quick chip was deliberately
 // REMOVED — missing keywords/skills must be added by the user MANUALLY. Garud
@@ -90,6 +92,10 @@ const AICopilotBar = ({
   const [refining, setRefining] = useState(false)
   const [refineError, setRefineError] = useState(null)
   const [instruction, setInstruction] = useState('')
+  // Guardrail 1 (FINAL v2.1) — Approve & Finalize stays locked while any
+  // per-entry Garud AI enhancement (✨ Enhance with Garud / ✨ Enhance
+  // One-Liner) is in flight (shared counter in utils/garudRequests.js).
+  const garudAiBusy = useGarudRequestsActive()
 
   // Grounding context (raw resume text + JD) comes from the persisted
   // Karman-o-meter results in sessionStorage.
@@ -141,7 +147,6 @@ const AICopilotBar = ({
   // ---- Garud entry review handlers (explicit accept/reject per entry) ----
   const acceptGarudEntry = (section, index) => {
     methods.setValue(`${section}.${index}.aiStatus`, 'accepted', { shouldDirty: true })
-    persistDraft(methods.getValues())
     toast.success('Garud entry accepted 🦅')
   }
 
@@ -152,14 +157,12 @@ const AICopilotBar = ({
     const list = Array.isArray(current[section]) ? [...current[section]] : []
     list.splice(index, 1)
     methods.setValue(section, list, { shouldDirty: true })
-    persistDraft(methods.getValues())
     toast.info('Garud entry rejected & removed.')
   }
 
   const acceptAllGarud = () => {
     const finalized = acceptAllGarudEntries(methods.getValues())
     methods.reset(finalized, { keepIsSubmitted: false })
-    persistDraft(finalized)
     toast.success('All Garud entries accepted 🦅')
   }
 
@@ -167,13 +170,9 @@ const AICopilotBar = ({
     if (typeof setPendingSkillGroups === 'function') setPendingSkillGroups(nextGroups)
   }
 
-  const persistDraft = (values) => {
-    try {
-      localStorage.setItem('vyapardock_resume_cache', JSON.stringify(values))
-    } catch {
-      // storage may be unavailable; ignore
-    }
-  }
+  // (FINAL v2.1 — the persistDraft localStorage cache mirror is RETIRED: the
+  // browser progress cache is gone and resumes persist in the MongoDB Master
+  // Vault, so entry reviews/refinements no longer write local storage.)
 
   // Accept a staged skill: merge it cleanly into the matching semantic
   // category inside the LIVE technicalskills (case-insensitive dedupe; the
@@ -183,7 +182,6 @@ const AICopilotBar = ({
     const current = methods.getValues()
     const updatedSkills = mergeSkillsIntoTechnicalSkills(current.technicalskills, category, skills)
     methods.setValue('technicalskills', updatedSkills, { shouldDirty: true })
-    persistDraft(updatedSkills)
     updatePending(
       groups
         .map((group) =>
@@ -270,7 +268,6 @@ const AICopilotBar = ({
     })
     const addedCount = countSkills(updated) - beforeCount
     methods.setValue('technicalskills', updated, { shouldDirty: true })
-    persistDraft(updated)
     // Every staged suggestion has now been explicitly reviewed (added).
     updatePending([])
     if (addedCount > 0) {
@@ -326,7 +323,6 @@ const AICopilotBar = ({
       const snapshot = methods.getValues()
       setDraftHistory((prev) => [...prev, snapshot])
       methods.reset(newDraft)
-      persistDraft(newDraft)
       setAiDraftMeta((prev) => ({
         ...prev,
         iteration: Math.max(1, prev?.iteration || 1) + 1,
@@ -361,7 +357,6 @@ const AICopilotBar = ({
     const cleanSnapshot = normalizeAiDraft(snapshot)
     setDraftHistory(nextHistory)
     methods.reset(cleanSnapshot)
-    persistDraft(cleanSnapshot)
     setAiDraftMeta((prev) => ({ ...prev, iteration: Math.max(1, nextHistory.length) }))
     toast.info('Reverted to the previous draft version.')
   }
@@ -391,6 +386,11 @@ const AICopilotBar = ({
   // persisted, the studio is deactivated, the popover collapses and the final
   // view/print page opens.
   const handleApprove = async () => {
+    // Guardrail 1 + spam guard (FINAL v2.1) — locked while any per-entry Garud
+    // AI enhancement is in flight; rapid repeated clicks are blocked with the
+    // single throttled "Yo, calm down! Too many clicks!" toast.
+    if (!allowClick('builder-finalize')) return
+    if (garudAiBusy) return
     const brokenPages =
       typeof completeFormValidation === 'function' ? await completeFormValidation() : true
 
@@ -431,7 +431,6 @@ const AICopilotBar = ({
     const acceptedValues = acceptAllGarudEntries(methods.getValues())
     const cleanedValues = applyTagSanitization(stripVerifyMarkers(acceptedValues))
     methods.reset(cleanedValues)
-    persistDraft(cleanedValues)
     try {
       sessionStorage.removeItem('vyapardock_ai_resume')
     } catch {
@@ -765,11 +764,18 @@ const AICopilotBar = ({
             )}
           </form>
 
-          {/* Approval gate */}
+          {/* Approval gate — Guardrail 1 (FINAL v2.1): aria-disabled (NOT HTML
+              disabled) while Garud AI processes, so spam clicks still register
+              with the click guard inside handleApprove. */}
           <button
             type='button'
             onClick={handleApprove}
-            className='w-full rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-emerald-100 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-emerald-500/30 hover:shadow-md active:scale-[0.98]'
+            aria-disabled={garudAiBusy ? 'true' : undefined}
+            title={garudAiBusy ? 'Wait for Garud AI to finish processing' : undefined}
+            className={
+              'w-full rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-emerald-100 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-emerald-500/30 hover:shadow-md active:scale-[0.98]' +
+              (garudAiBusy ? ' cursor-not-allowed opacity-50 saturate-50' : '')
+            }
           >
             ✓ Approve &amp; Finalize
           </button>

@@ -7,9 +7,11 @@
 // project skills rejected — and nothing is invented.
 // UX: per-button loading spinner, error toast, non-blocking guardrail warnings
 // (toast.warn) and a one-click "↩ Undo" restoring the pre-enhancement text.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'react-toastify'
 import { REFINE_ENTRY_ENDPOINT } from '../../config'
+import { beginGarudRequest, endGarudRequest } from '../../utils/garudRequests'
+import { allowClick } from '../../utils/clickGuard'
 
 // The draft editor stores skill tags as ONE comma-separated string; the refine
 // endpoint expects the canonical array shape — convert before POSTing so the
@@ -35,10 +37,16 @@ const toApiEntry = (entry) => {
 const VaultEnhanceButton = ({ section, fieldKey, mode, label, hint, entry, onApply }) => {
   const [busy, setBusy] = useState(false)
   const [undoValue, setUndoValue] = useState(null) // pre-enhancement text (null = no undo)
+  // Per-INSTANCE spam-guard key (each entry card's button is its own window) —
+  // useId is the purity-safe, stable per-instance primitive.
+  const guardKey = useId()
 
   const handleEnhance = async () => {
+    if (!allowClick(guardKey)) return
     if (busy) return
     setBusy(true)
+    // Guardrail 1 — the shared counter locks Save Vault while in flight.
+    beginGarudRequest()
     try {
       const response = await fetch(REFINE_ENTRY_ENDPOINT, {
         method: 'POST',
@@ -72,6 +80,7 @@ const VaultEnhanceButton = ({ section, fieldKey, mode, label, hint, entry, onApp
     } catch (error) {
       toast.error(error?.message || 'Something went wrong while enhancing this entry.')
     } finally {
+      endGarudRequest()
       setBusy(false)
     }
   }

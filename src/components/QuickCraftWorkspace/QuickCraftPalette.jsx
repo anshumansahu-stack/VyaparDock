@@ -10,6 +10,7 @@
 // is enforced by the workspace's add handler (toast) — the palette additionally
 // shows a lock hint until Personal Details is placed.
 import { QUICK_CRAFT_SECTIONS, SECTION_BUBBLE_STYLES, templateAllowsImage } from './canvasModel'
+import { allowClick } from '../../utils/clickGuard'
 
 const QuickCraftPalette = ({
   bubblesBySection,
@@ -31,15 +32,22 @@ const QuickCraftPalette = ({
           a JD is in flight it BECOMES the live processing card (spinner +
           "Processing JD with Garud AI...") and re-clicks are locked until the
           selected bubbles populate the canvas. */}
+      {/* Guardrail: aria-disabled (NOT HTML disabled) while Garud processes —
+          spam clicks still register with the click guard. */}
       <button
         type='button'
-        onClick={onGarud}
-        disabled={garudProcessing}
+        onClick={() => {
+          if (!allowClick('qc-garud')) return
+          if (garudProcessing) return
+          onGarud()
+        }}
+        aria-disabled={garudProcessing ? 'true' : undefined}
+        title={garudProcessing ? 'Wait for Garud AI to finish processing' : undefined}
         aria-label='Auto-pick vault entries with Garud AI'
         className={
           'flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all duration-200 ' +
           (garudProcessing
-            ? 'cursor-wait border-emerald-400/50 bg-emerald-500/15'
+            ? 'cursor-not-allowed border-emerald-400/50 bg-emerald-500/15 opacity-70 saturate-50'
             : 'cursor-pointer border-emerald-400/40 bg-gradient-to-r from-emerald-500/20 via-slate-800/40 to-teal-500/15 hover:-translate-y-0.5 hover:border-emerald-300/60 hover:bg-emerald-500/25')
         }
       >

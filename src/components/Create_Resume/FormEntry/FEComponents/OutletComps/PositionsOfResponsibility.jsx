@@ -207,11 +207,6 @@ const PositionsOfResponsibility = () => {
                                     Object.entries(patch).forEach(([key, value]) =>
                                         methods.setValue(`responsibilities.${index}.${key}`, value, { shouldDirty: true, shouldTouch: true })
                                     )
-                                    try {
-                                        localStorage.setItem('vyapardock_resume_cache', JSON.stringify(methods.getValues()))
-                                    } catch {
-                                        // storage may be unavailable; ignore
-                                    }
                                 }}
                             />
                         </DescriptionContainer>

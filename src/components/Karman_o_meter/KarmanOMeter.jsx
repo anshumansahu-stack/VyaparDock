@@ -4,6 +4,7 @@ import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
+import { allowClick } from '../../utils/clickGuard'
 import { ROMContext } from './ROMContext'
 import { normalizeDiagnostic, persistResults, clearStoredPrebuiltResume } from './ROMContext'
 import NotSubmitted from './ROMComps/NotSubmitted'
@@ -78,6 +79,9 @@ const KarmanOMeter = () => {
   }
 
   const analyseResume = async () => {
+    // Spam guard (FINAL v2.1) — rapid repeated clicks on Analyse are blocked
+    // with the single throttled "Yo, calm down! Too many clicks!" toast.
+    if (!allowClick('karman-analyse')) return
     if (!resumeFile && !prebuiltResume?.text) {
       alert("Please upload a PDF resume or load a live draft from the Resume Builder.")
       return

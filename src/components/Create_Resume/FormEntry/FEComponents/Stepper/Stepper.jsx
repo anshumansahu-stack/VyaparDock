@@ -16,7 +16,7 @@ const Stepper = () => {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const { methods, onSubmit, liveData, currentIndex, setCurrentIndex, FORM_STEPS, handleResetAllData, handleResetCurrentPage, downloadResume, completeFormValidation } = useContext(DataContext)
+  const { methods, onSubmit, currentIndex, setCurrentIndex, FORM_STEPS, handleResetAllData, handleResetCurrentPage, downloadResume, completeFormValidation } = useContext(DataContext)
 
   const currentPath = location.pathname.split('/').pop()
 
@@ -107,11 +107,8 @@ const Stepper = () => {
       return;
     }
 
-    // Silently back up progress to localStorage before stepping: useBlocker no
-    // longer intercepts internal builder navigation, so the cache must stay fresh.
-    if (methods.formState.isDirty) {
-      localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
-    }
+    // (FINAL v2.1 — the silent localStorage progress backup is RETIRED with
+    // the cache itself; resumes persist in the MongoDB Master Vault.)
 
     if (!isSecondLastStep && currentIndex + 1 < FORM_STEPS.length - 1) {
       navigate(`/create_resume/${FORM_STEPS[currentIndex + 1]}`)
@@ -122,10 +119,6 @@ const Stepper = () => {
     if (isLastStep) return;
 
     if (!isFirstStep) {
-      // Silently back up progress to localStorage before stepping (see handleNext).
-      if (methods.formState.isDirty) {
-        localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
-      }
       navigate(`/create_resume/${FORM_STEPS[currentIndex - 1]}`)
     }
   }

@@ -8,6 +8,7 @@ import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 import FormDiv from '../../../FormElements/Containers/FormDiv'
 import AddNewButton from '../DynamicAdditionTools/AddNewButton'
 import RemoveButton from '../DynamicAdditionTools/RemoveButton'
+import FormLabel from '../../../FormElements/FormAuxiliaries/FormLabel'
 import OneLineDescriptionBox from '../../../../common/OneLineDescriptionBox'
 
 const AchievementsAndCertifications = () => {
@@ -49,10 +50,11 @@ const AchievementsAndCertifications = () => {
                   }
                 }}
               ></TextEntry>
-              {/* FINAL v2.1 — reusable one-liner box: crisp single-line input +
-                  integrated ✨ Enhance One-Liner (refine-entry, enhance_oneliner)
-                  + bounded 5-step undo (this card is placeholder-driven — no
-                  separate label row). RHF contract preserved exactly. */}
+              {/* FINAL v2.1 — explicit "Description:" label matching the POR
+                  structure (FormLabel above the field) + the reusable one-liner
+                  box below it (crisp single-line input + integrated ✨ Enhance
+                  One-Liner + bounded 5-step undo). RHF contract preserved. */}
+              <FormLabel label="Description:" ></FormLabel>
               <OneLineDescriptionBox
                 item={`achievementsandcertifications.${index}.achdesc`}
                 control={methods.control}
@@ -70,11 +72,6 @@ const AchievementsAndCertifications = () => {
                   Object.entries(patch).forEach(([key, value]) =>
                     methods.setValue(`achievementsandcertifications.${index}.${key}`, value, { shouldDirty: true, shouldTouch: true })
                   )
-                  try {
-                    localStorage.setItem('vyapardock_resume_cache', JSON.stringify(methods.getValues()))
-                  } catch {
-                    // storage may be unavailable; ignore
-                  }
                 }}
               />
               <RemoveButton handleRemove={handleRemove} remove={remove} index={index} className='self-end px-4 py-2 text-base' />

@@ -9,25 +9,40 @@
 import { useContext } from 'react'
 import { DataContext } from '../../DataContext'
 import { useSaveResumeToVault } from '../../../Vault/useSaveResumeToVault'
+import { useGarudRequestsActive } from '../../../../utils/garudRequests'
+import { allowClick } from '../../../../utils/clickGuard'
 
 const SaveToVaultButton = ({ className = '' }) => {
   const { methods, selectedTemplate } = useContext(DataContext) || {}
   const { saveResume, saving } = useSaveResumeToVault()
+  // Guardrail 1 (FINAL v2.1) — locked while any per-entry Garud AI enhancement
+  // (✨ Enhance with Garud / ✨ Enhance One-Liner) is in flight.
+  const garudAiBusy = useGarudRequestsActive()
+  const locked = saving || garudAiBusy
 
-  const handleSave = () =>
+  const handleSave = () => {
+    if (!allowClick('builder-save')) return
+    if (locked) return
     saveResume({
       resumeData: methods?.getValues(),
       template: selectedTemplate || 'classic',
     })
+  }
 
   return (
     <button
       type='button'
       onClick={handleSave}
-      disabled={saving}
-      title='Snapshot this resume into Vault Resume Storage (max 10, newest first)'
+      aria-disabled={locked ? 'true' : undefined}
+      title={
+        garudAiBusy
+          ? 'Wait for Garud AI to finish processing'
+          : 'Snapshot this resume into Vault Resume Storage (max 10, newest first)'
+      }
       className={
-        'inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-purple-300/50 bg-purple-500/25 px-4 text-xs md:text-sm font-semibold text-purple-100 shadow-md shadow-purple-950/30 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-purple-500/40 hover:text-white disabled:pointer-events-none disabled:opacity-50 ' +
+        'inline-flex h-10 items-center gap-2 rounded-full border border-purple-300/50 bg-purple-500/25 px-4 text-xs md:text-sm font-semibold text-purple-100 shadow-md shadow-purple-950/30 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-purple-500/40 hover:text-white ' +
+        (locked ? 'cursor-not-allowed opacity-50 saturate-50' : 'cursor-pointer') +
+        ' ' +
         className
       }
     >

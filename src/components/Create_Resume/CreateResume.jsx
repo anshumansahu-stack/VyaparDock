@@ -21,6 +21,9 @@ import {
 } from './FormEntry/FEComponents/aiDraftUtils'
 import { API_BASE_URL } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
+import { useSaveResumeToVault } from '../Vault/useSaveResumeToVault'
+import { useGarudRequestsActive } from '../../utils/garudRequests'
+import { allowClick } from '../../utils/clickGuard'
 import { serializeResumeToText } from './utils/serializeResume'
 import {
   clearStoredPrebuiltResume,
@@ -177,8 +180,12 @@ const CreateResume = () => {
       const aiRaw = sessionStorage.getItem('vyapardock_ai_resume')
       if (fromKarman && aiRaw) {
         const aiPayload = JSON.parse(aiRaw)
+        // FINAL v2.1 — `manual: true` marks the "Edit Manually in Builder"
+        // handoff (KarmanResultsPage): hydrate the parsed CV SILENTLY — no
+        // "Garud has made changes" toast, no auto-opened popover (the
+        // suggestedSkills banner owns the manual entry experience).
+        const manualHandoff = aiPayload?.manual === true
         const cleanDraft = normalizeAiDraft(aiPayload?.draft ?? aiPayload)
-        localStorage.setItem('vyapardock_resume_cache', JSON.stringify(cleanDraft))
         setAiDraftMeta({
           active: true,
           warnings: Array.isArray(aiPayload?.warnings)
@@ -204,15 +211,17 @@ const CreateResume = () => {
         // single NON-BLOCKING toast, guarded by the useRef latch (StrictMode
         // double-mount proof; the one-shot flag was consumed at render time,
         // so a refresh can never re-fire it). The old blocking "Garud has
-        // drafted your CV" SweetAlert2 modal is intentionally gone.
-        if (!garudDraftNoticeRef.current) {
+        // drafted your CV" SweetAlert2 modal is intentionally gone. The FINAL
+        // v2.1 `manual` handoff skips BOTH notices — the user chose the manual
+        // path (banner-led; the popover stays available via the FAB).
+        if (!manualHandoff && !garudDraftNoticeRef.current) {
           garudDraftNoticeRef.current = true
           toast.success('Garud has made changes to your CV')
         }
         // Path A is the ONLY route that auto-opens the Garud popover; Path-B
         // arrivals (Home / other routes, refreshes) keep the FAB closed with
-        // a badge-only unread state.
-        setGarudAutoOpen(true)
+        // a badge-only unread state (and so does the manual handoff).
+        if (!manualHandoff) setGarudAutoOpen(true)
         return cleanDraft
       }
       // Subphase 2D — QuickCraft handoff: the assembled canonical draft
@@ -241,7 +250,6 @@ const CreateResume = () => {
           const qcImage = typeof qcPayload?.image === 'string' ? qcPayload.image : ''
           if (qcImage && qcTemplate && qcTemplate !== 'classic') qcDraft.imageUrl = qcImage
           if (qcTemplate) setSelectedTemplate(qcTemplate)
-          localStorage.setItem('vyapardock_resume_cache', JSON.stringify(qcDraft))
           if (!quickCraftNoticeRef.current) {
             quickCraftNoticeRef.current = true
             // FINAL v2 — the one-time handoff channel also carries Vault
@@ -285,9 +293,9 @@ const CreateResume = () => {
   // Clear Form handler) can list it without "dependencies change on every
   // render" findings.
   const handleResetAllData = useCallback(() => {
-    //  Wipe out background browser memory storage
-    localStorage.removeItem('vyapardock_resume_cache');
-    // Phase 2: also drop any pending AI draft handoff + studio state.
+    // Phase 2: drop any pending AI draft handoff + studio state. (FINAL v2.1 —
+    // the browser localStorage resume cache is retired; resumes persist in the
+    // MongoDB Master Vault, so there is no local progress storage to wipe.)
     try { sessionStorage.removeItem('vyapardock_ai_resume') } catch { /* ignore */ }
     // "Start new" full wipe — also clear the stored Karman audit grounding
     // (JD + extracted resume text) and any stored live-draft prebuilt
@@ -389,8 +397,6 @@ const CreateResume = () => {
     // Force React Hook Form to update
     methods.reset(updatedData);
 
-    // Sync to local storage
-    localStorage.setItem('vyapardock_resume_cache', JSON.stringify(updatedData));
     toast.info("Form reset to default.");
   };
 
@@ -422,6 +428,16 @@ const CreateResume = () => {
   // silently to localStorage by Stepper.handleNext / handlePrev.
   const isResumeBuilderPath = (pathname) =>
     pathname.startsWith('/create_resume') || pathname.startsWith('/create-resume');
+
+  // Guardrail 1 (FINAL v2.1) — while ANY per-entry Garud AI enhancement
+  // (✨ Enhance with Garud / ✨ Enhance One-Liner) is in flight, Save Resume /
+  // Approve & Finalize / Download PDF stay locked (counter in
+  // utils/garudRequests.js — every call site brackets its request).
+  const garudAiBusy = useGarudRequestsActive()
+  // FINAL v2.1 — the "Unsaved Changes" blocker's Save now snapshots the live
+  // resume DIRECTLY into the MongoDB Master Vault Resume Storage (the browser
+  // localStorage progress cache is fully retired — resumes persist in the Vault).
+  const { saveResume } = useSaveResumeToVault()
 
   const blocker = useBlocker( // This is for asking the save prompt
     ({ currentLocation, nextLocation }) => {
@@ -466,18 +482,31 @@ const CreateResume = () => {
         cancelButtonText: 'Stay',
       }).then(async (result) => {
         if (result.isConfirmed) {
-          await localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
-          blocker.proceed(); // Save and navigate
-          toast.success('Progress saved successfully!')
+          // FINAL v2.1 — Save snapshots the live resume DIRECTLY into the
+          // user's MongoDB Master Vault Resume Storage (shared
+          // useSaveResumeToVault pipeline: auto-label → POST → refreshVault →
+          // "Resume saved to Vault" toast). Success → the blocked navigation
+          // proceeds cleanly. Not signed in / save failed → STAY put (the
+          // hook's toast explains why); nothing is ever written to browser
+          // localStorage anymore.
+          const saved = await saveResume({
+            resumeData: methods.getValues(),
+            template: selectedTemplate,
+            skipLabelPrompt: true,
+          })
+          if (saved) {
+            blocker.proceed()
+          } else {
+            blocker.reset()
+          }
         } else if (result.isDenied) {
-          await localStorage.removeItem('vyapardock_resume_cache');
-          blocker.proceed(); // remove and navigate
+          blocker.proceed(); // don't save — navigate
         } else if (result.dismiss === Swal.DismissReason.cancel) {
           blocker.reset(); // dont go anywhere
         }
       });
     }
-  }, [blocker, liveData]);
+  }, [blocker, saveResume, methods, selectedTemplate]);
 
   // FINAL v2.1 — the route-aware "Load previous progress?" load gate is GONE:
   // no startup SweetAlert, no silent cache restore. A plain /create_resume
@@ -488,13 +517,6 @@ const CreateResume = () => {
   // hydrate directly through their own one-time storage channels — untouched.)
 
 
-  // useEffect(() => { // REMOVE THIS ON TESTING SAVE STATE
-  //   // Only save if there is actually data populated to prevent overwriting with nothing
-  //   if (Object.keys(liveData).length > 0) {
-  //     localStorage.setItem('vyapardock_resume_cache', JSON.stringify(liveData))
-  //   }
-  // }, [liveData]) // As a side effect of change the data will be written locally onto cache
-
   // (The legacy register/handleSubmit/watch/errors/touchedFields/clearErrors
   // destructure was removed — every member was unused; `methods` itself is
   // consumed directly by the handlers, the DataContext and SaveToVaultButton.)
@@ -502,7 +524,6 @@ const CreateResume = () => {
   const onSubmit = (EnteredData) => {
     setData(EnteredData)
     console.log("Final payload dispatched:", EnteredData)
-    localStorage.removeItem('vyapardock_resume_cache')
   }
 
   // (location is hoisted to the top of the component — see the entry-gate
@@ -597,6 +618,11 @@ const CreateResume = () => {
   };
 
   const downloadResume = () => {
+    // Guardrail 1 + spam guard (FINAL v2.1) — locked while any per-entry Garud
+    // AI enhancement is in flight; rapid repeated clicks are blocked with the
+    // single throttled "Yo, calm down! Too many clicks!" toast.
+    if (!allowClick('builder-pdf')) return
+    if (garudAiBusy) return
     // Garud validation gate — block the PDF export while ANY Garud AI
     // generated entry is still 'pending' (explicit pending/accepted/rejected
     // statuses; review them in the 🦅 Garud popover or via Approve & Finalize).
@@ -946,10 +972,18 @@ const CreateResume = () => {
               >
                 🎯 Re-Audit in Karman-o-meter
               </button>
+              {/* Guardrail 1 (FINAL v2.1) — aria-disabled (NOT HTML disabled)
+                  while Garud AI processes, so spam clicks still register with
+                  the click guard inside downloadResume. */}
               <button
                 type="button"
                 onClick={downloadResume}
-                className="inline-flex h-10 items-center rounded-full border border-teal-400/50 bg-teal-500/25 px-4 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white"
+                aria-disabled={garudAiBusy ? 'true' : undefined}
+                title={garudAiBusy ? 'Wait for Garud AI to finish processing' : undefined}
+                className={
+                  "inline-flex h-10 items-center rounded-full border border-teal-400/50 bg-teal-500/25 px-4 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white" +
+                  (garudAiBusy ? ' cursor-not-allowed opacity-50 saturate-50' : '')
+                }
               >
                 Save PDF ↓
               </button>

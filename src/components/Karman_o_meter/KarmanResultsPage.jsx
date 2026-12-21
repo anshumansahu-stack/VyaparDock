@@ -1,4 +1,5 @@
 ﻿import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { allowClick } from '../../utils/clickGuard'
 import { Navigate, useNavigate } from 'react-router'
 import {
   ROMContext,
@@ -146,32 +147,103 @@ const KarmanResultsPage = () => {
     setDraftError(null)
   }
 
-  // Option B — manual handoff: clear any stale AI draft and keep the existing
-  // suggestedSkills banner workflow on /create_resume.
-  const handleEnhanceManually = () => {
-    try {
-      sessionStorage.removeItem('vyapardock_ai_resume')
-    } catch {
-      // sessionStorage unavailable; ignore
-    }
-    // One-time consumed handoff flag + router-state marker: this is a PATH A
-    // arrival (direct from Karman-o-Meter) — no "Load previous progress?"
-    // dialog on /create_resume. Garud was NOT involved here, so no Garud
-    // toast fires either; the suggestedSkills banner owns the entry.
-    try {
-      sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
-    } catch {
-      // storage may be unavailable; ignore
-    }
-    setSelectorOpen(false)
+  // Option B — manual handoff (FINAL v2.1 data-loss fix): the builder used to
+  // arrive BLANK (only the suggestedSkills banner rode along — the parsed
+  // resume was dropped). The manual path now runs the SAME grounded parser as
+  // Option A (POST /generate-resume-draft → the full canonical create_resume
+  // JSON: personal details, education, experiences, projects, technical
+  // skills, POR + achievements — extracted from the PDF upload OR the raw
+  // text input, whichever fed the audit) and hands the draft over with a
+  // `manual: true` marker: /create_resume hydrates the parsed CV SILENTLY (no
+  // "Garud has made changes" toast, no auto-opened popover — the user stays
+  // in control and the suggestedSkills banner owns the entry). With no
+  // extracted resume text (rare), it degrades to the legacy banner-only
+  // handoff (blank builder) instead of failing.
+  const handleEnhanceManually = async () => {
+    if (!allowClick('karman-manual')) return
+    if (drafting) return
     setDraftError(null)
-    navigate('/create_resume', {
-      state: { suggestedSkills: missing_skills, from: 'karman_o_meter' },
-    })
+
+    const resumeText = typeof extracted_resume_text === 'string' ? extracted_resume_text : ''
+
+    // Legacy fallback — nothing parseable: banner-only handoff (blank builder).
+    if (!resumeText.trim()) {
+      try {
+        sessionStorage.removeItem('vyapardock_ai_resume')
+      } catch {
+        // sessionStorage unavailable; ignore
+      }
+      try {
+        sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
+      } catch {
+        // storage may be unavailable; ignore
+      }
+      setSelectorOpen(false)
+      navigate('/create_resume', {
+        state: { suggestedSkills: missing_skills, from: 'karman_o_meter' },
+      })
+      return
+    }
+
+    setDrafting(true)
+    try {
+      const response = await fetch(GENERATE_RESUME_DRAFT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resume_text: resumeText,
+          job_description: typeof job_description === 'string' ? job_description : '',
+          job_title,
+          matched_skills,
+          missing_skills,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.detail || data?.error || 'Resume draft generation failed')
+      }
+      // Same staging-pool + handoff channel as the Garud path — the ONLY
+      // difference is the `manual: true` marker (silent hydration).
+      const suggestedGroups = normalizeSuggestedSkillGroups(data?.suggested_skill_groups)
+      sessionStorage.setItem(
+        'vyapardock_ai_resume',
+        JSON.stringify({
+          draft: data?.draft ?? null,
+          warnings: Array.isArray(data?.warnings)
+            ? data.warnings.filter((w) => typeof w === 'string')
+            : [],
+          iteration:
+            typeof data?.iteration === 'number' && data.iteration >= 1 ? data.iteration : 1,
+          job_description: typeof job_description === 'string' ? job_description : '',
+          suggested_skill_groups: suggestedGroups,
+          manual: true,
+        })
+      )
+      try {
+        localStorage.setItem(PENDING_SKILLS_STORAGE_KEY, JSON.stringify(suggestedGroups))
+      } catch {
+        // storage may be unavailable; ignore
+      }
+      // One-time consumed handoff flag: PATH A arrival — silent hydration.
+      try {
+        sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
+      } catch {
+        // storage may be unavailable; ignore
+      }
+      setSelectorOpen(false)
+      navigate('/create_resume')
+    } catch (error) {
+      setDraftError(
+        error?.message || 'Something went wrong while preparing your CV for manual editing.'
+      )
+    } finally {
+      setDrafting(false)
+    }
   }
 
   // Option A — grounded AI auto-draft via POST /generate-resume-draft.
   const handleAutoDraft = async () => {
+    if (!allowClick('karman-garud')) return
     if (drafting) return // disable duplicate clicks
     setDraftError(null)
 

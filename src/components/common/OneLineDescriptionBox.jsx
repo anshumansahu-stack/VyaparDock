@@ -12,18 +12,20 @@
 // pages share the identical UX.
 //
 // Two wiring modes, one component — the consumer owns EVERY field write
-// through onRefined(patch), so cache sync / aiStatus flips stay with the page
-// that owns the form system:
+// through onRefined(patch), so aiStatus flips + any draft persistence stay
+// with the page that owns the form system:
 //   • RHF mode (/create_resume) — pass item + control + formState + validation
 //     (exactly the TextEntry contract) plus getEntry/onRefined backed by
-//     methods (setValue + the vyapardock_resume_cache sync).
+//     methods (setValue).
 //   • Controlled mode (/vault) — pass value + onChange backed by the draft
 //     state (setEntryField) plus getEntry/onRefined.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Controller } from 'react-hook-form'
 import { toast } from 'react-toastify'
 import FormError from '../Create_Resume/FormElements/FormAuxiliaries/FormError'
 import { REFINE_ENTRY_ENDPOINT } from '../../config'
+import { beginGarudRequest, endGarudRequest } from '../../utils/garudRequests'
+import { allowClick } from '../../utils/clickGuard'
 
 const MAX_HISTORY = 5
 
@@ -80,14 +82,21 @@ const OneLineDescriptionBox = ({
 }) => {
   const [busy, setBusy] = useState(false)
   const [past, setPast] = useState([]) // pre-enhancement values (≤ 5, newest last)
+  // Per-INSTANCE spam-guard key (each entry's box is its own click window) —
+  // useId is the purity-safe, stable per-instance primitive.
+  const guardKey = useId()
 
   const isRhf = Boolean(item && control)
 
   const handleEnhance = async () => {
+    if (!allowClick(guardKey)) return
     if (busy || !apiSection || !fieldKey) return
     const entry = (typeof getEntry === 'function' ? getEntry() : null) || {}
     const previous = String(entry[fieldKey] ?? '')
     setBusy(true)
+    // Guardrail 1 — the shared counter locks Save/Finalize/PDF app-wide
+    // (/create_resume + /vault) while ANY Garud enhancement is in flight.
+    beginGarudRequest()
     try {
       const response = await fetch(REFINE_ENTRY_ENDPOINT, {
         method: 'POST',
@@ -126,6 +135,7 @@ const OneLineDescriptionBox = ({
     } catch (error) {
       toast.error(error?.message || 'Something went wrong while enhancing this entry.')
     } finally {
+      endGarudRequest()
       setBusy(false)
     }
   }

@@ -7,7 +7,7 @@
 // to /vault (the stale-context 0/10 regression can never reappear) → a brief
 // "Resume saved to Vault" toast. Guest clicks get a sign-in warning; an
 // empty resume is refused before the prompt ever opens.
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
@@ -45,10 +45,16 @@ const hasContent = (resumeData) =>
 export const useSaveResumeToVault = () => {
   const { authStatus, refreshVault } = useAuth()
   const [saving, setSaving] = useState(false)
+  // Ref-based re-entry lock — keeps saveResume's useCallback identity STABLE
+  // across saving toggles (a churning identity would re-fire the /create_resume
+  // "Unsaved Changes" blocker effect while a navigation is blocked mid-save).
+  const savingRef = useRef(false)
 
+  // `skipLabelPrompt: true` — programmatic saves (the "Unsaved Changes"
+  // blocker flow) skip the dialog and auto-label directly.
   const saveResume = useCallback(
-    async ({ resumeData, template } = {}) => {
-      if (saving) return false
+    async ({ resumeData, template, skipLabelPrompt = false } = {}) => {
+      if (savingRef.current) return false
       if (authStatus !== 'authenticated') {
         toast.warn('Sign in with Google to save resumes to your Master Vault.')
         return false
@@ -58,25 +64,31 @@ export const useSaveResumeToVault = () => {
         return false
       }
 
-      // Compact label prompt — blank input falls back to the auto-label.
-      const { isConfirmed, value: labelInput } = await Swal.fire({
-        title: '<strong>Save Resume to Vault?</strong>',
-        input: 'text',
-        inputPlaceholder: 'Label (leave blank to auto-label)',
-        inputAttributes: { maxlength: '60', autocapitalize: 'off', spellcheck: 'false' },
-        icon: 'question',
-        color: 'white',
-        width: COMPACT_SWAL_WIDTH,
-        customClass: COMPACT_SWAL_CLASS,
-        showCancelButton: true,
-        confirmButtonText: '<b>💾 Save</b>',
-        cancelButtonText: '<b>Cancel</b>',
-      })
-      if (!isConfirmed) return false
-      const label = String(labelInput || '').trim() || autoLabel(resumeData)
-
-      setSaving(true)
+      savingRef.current = true
       try {
+        let label = ''
+        if (skipLabelPrompt) {
+          label = autoLabel(resumeData)
+        } else {
+          // Compact label prompt — blank input falls back to the auto-label.
+          const { isConfirmed, value: labelInput } = await Swal.fire({
+            title: '<strong>Save Resume to Vault?</strong>',
+            input: 'text',
+            inputPlaceholder: 'Label (leave blank to auto-label)',
+            inputAttributes: { maxlength: '60', autocapitalize: 'off', spellcheck: 'false' },
+            icon: 'question',
+            color: 'white',
+            width: COMPACT_SWAL_WIDTH,
+            customClass: COMPACT_SWAL_CLASS,
+            showCancelButton: true,
+            confirmButtonText: '<b>💾 Save</b>',
+            cancelButtonText: '<b>Cancel</b>',
+          })
+          if (!isConfirmed) return false
+          label = String(labelInput || '').trim() || autoLabel(resumeData)
+        }
+
+        setSaving(true)
         const response = await fetch(VAULT_ARTIFACT_RESUME_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -101,10 +113,11 @@ export const useSaveResumeToVault = () => {
         toast.error(error?.message || 'Could not save this resume to your Vault.')
         return false
       } finally {
+        savingRef.current = false
         setSaving(false)
       }
     },
-    [saving, authStatus, refreshVault],
+    [authStatus, refreshVault],
   )
 
   return { saveResume, saving }

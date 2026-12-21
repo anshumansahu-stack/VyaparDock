@@ -11,6 +11,7 @@
 import { useMemo } from 'react'
 import { DataContext } from '../Create_Resume/DataContext'
 import Page from '../Create_Resume/PagePreview/PageComponent/Page'
+import { allowClick } from '../../utils/clickGuard'
 import {
   PREVIEW_FORM_STEPS,
   QUICK_CRAFT_SECTIONS,
@@ -61,10 +62,18 @@ const QuickCraftCanvas = ({
 
   const overflow = pageCount > 1
 
+  // Guardrail 1 (FINAL v2.1) — while Garud AI processes a JD, Save Resume /
+  // Proceed / Clear are visually locked + tooltip-guarded. They use
+  // aria-disabled (NOT the HTML disabled attribute) so spam clicks still
+  // register with the click guard ("Yo, calm down! Too many clicks!") and the
+  // handler early-returns catch anything that slips through.
+  const garudLocked = Boolean(garudBusy)
+  const lockedClasses = 'cursor-not-allowed opacity-50 saturate-50 hover:translate-y-0'
+
   return (
-    <div className='flex h-full min-h-0 flex-col'>
-      {/* ---- Toolbar ---- */}
-      <div className='flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/70 px-3 py-2 backdrop-blur-sm'>
+    <div className='flex flex-col'>
+      {/* ---- Toolbar (sticky on desktop — the whole column scrolls) ---- */}
+      <div className='flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/95 px-3 py-2 backdrop-blur-md lg:sticky lg:top-0 lg:z-20'>
         <span
           className={
             'rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ' +
@@ -126,10 +135,17 @@ const QuickCraftCanvas = ({
         </button>
         <button
           type='button'
-          onClick={onGarud}
-          disabled={garudBusy}
-          title={garudBusy ? 'Garud is processing a JD — wait for the canvas to populate' : undefined}
-          className='cursor-pointer rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/35 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0'
+          onClick={() => {
+            if (!allowClick('qc-garud')) return
+            if (garudBusy) return
+            onGarud()
+          }}
+          aria-disabled={garudBusy ? 'true' : undefined}
+          title={garudBusy ? 'Wait for Garud AI to finish processing' : undefined}
+          className={
+            'rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/35 ' +
+            (garudBusy ? `cursor-pointer ${lockedClasses}` : 'cursor-pointer')
+          }
         >
           {garudBusy ? (
             <span className='inline-flex items-center gap-1.5'>
@@ -142,20 +158,44 @@ const QuickCraftCanvas = ({
         </button>
         <button
           type='button'
-          onClick={onClear}
-          className='cursor-pointer rounded-full border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-rose-500/25'
+          onClick={() => {
+            if (!allowClick('qc-clear')) return
+            if (garudLocked) return
+            onClear()
+          }}
+          aria-disabled={garudLocked ? 'true' : undefined}
+          title={garudLocked ? 'Wait for Garud AI to finish processing' : undefined}
+          className={
+            'rounded-full border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-rose-500/25 ' +
+            (garudLocked ? `cursor-pointer ${lockedClasses}` : 'cursor-pointer')
+          }
         >
           🧹 Clear Canvas
         </button>
         {/* FINAL v2.1 — "Save Resume": snapshots the assembled canvas draft +
             template into Vault Resume Storage (shared useSaveResumeToVault
-            pipeline — label prompt, max 10, refreshVault badge sync). */}
+            pipeline — label prompt, max 10, refreshVault badge sync). Locked
+            (aria-disabled + guard) while Garud AI processes or a save is in
+            flight — spam clicks still register with the click guard. */}
         <button
           type='button'
-          onClick={onSaveResume}
-          disabled={savingResume}
-          title='Snapshot this resume into Vault Resume Storage (max 10, newest first)'
-          className='inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-purple-300/50 bg-purple-500/25 px-3 py-1.5 text-[11px] font-bold text-purple-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-purple-500/40 disabled:pointer-events-none disabled:opacity-50'
+          onClick={() => {
+            if (!allowClick('qc-save')) return
+            if (garudLocked || savingResume) return
+            onSaveResume()
+          }}
+          aria-disabled={garudLocked || savingResume ? 'true' : undefined}
+          title={
+            garudLocked
+              ? 'Wait for Garud AI to finish processing'
+              : 'Snapshot this resume into Vault Resume Storage (max 10, newest first)'
+          }
+          className={
+            'inline-flex items-center gap-1.5 rounded-full border border-purple-300/50 bg-purple-500/25 px-3 py-1.5 text-[11px] font-bold text-purple-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-purple-500/40 ' +
+            (garudLocked || savingResume
+              ? `cursor-pointer ${lockedClasses} hover:bg-purple-500/25`
+              : 'cursor-pointer')
+          }
         >
           {savingResume ? (
             <>
@@ -168,44 +208,52 @@ const QuickCraftCanvas = ({
         </button>
         <button
           type='button'
-          onClick={onProceed}
-          className='cursor-pointer rounded-full border border-indigo-300/50 bg-indigo-500/25 px-4 py-1.5 font-[Braah_One] text-[11px] text-indigo-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-500/40'
+          onClick={() => {
+            if (!allowClick('qc-proceed')) return
+            if (garudLocked) return
+            onProceed()
+          }}
+          aria-disabled={garudLocked ? 'true' : undefined}
+          title={garudLocked ? 'Wait for Garud AI to finish processing' : undefined}
+          className={
+            'rounded-full border border-indigo-300/50 bg-indigo-500/25 px-4 py-1.5 font-[Braah_One] text-[11px] text-indigo-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-500/40 ' +
+            (garudLocked ? `cursor-pointer ${lockedClasses}` : 'cursor-pointer')
+          }
         >
           Proceed to Editor →
         </button>
       </div>
 
-      {/* ---- Live A4 canvas — FINAL v2.1 viewport-fitted layout: the toolbar
-             above stays FIXED, this area is the scrollable page viewport
-             (flex-1 min-h-0 overflow-y-auto) filling the full remaining column
-             height. sheetWrapRef stays on the A4 wrapper so the workspace's
-             overflow measurement (wrapper clientHeight = the page-box height)
-             is unchanged. ---- */}
-      <div className='no-scrollbar mt-3 w-full flex-1 min-h-0 overflow-y-auto scroll-smooth'>
-        <div ref={sheetWrapRef} className='mx-auto w-full max-w-[794px]'>
-          <div className='relative aspect-[794/1123] w-full overflow-hidden rounded-md bg-white shadow-2xl ring-2 ring-transparent'>
-            <DataContext.Provider value={previewContext}>
-              <Page className='h-full! min-h-0! overflow-y-auto! scroll-smooth!' />
-            </DataContext.Provider>
-            {canvasIsEmpty && (
-              <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 p-6 text-center'>
-                <span className='text-2xl' aria-hidden='true'>🎯</span>
-                <p className='text-sm font-bold text-slate-700'>Tap palette bubbles to build your resume</p>
-                <p className='max-w-[26rem] text-xs text-slate-500'>
-                  Tap an available bubble to add it — Personal Details goes first,
-                  then Education, Experience, Projects, Skills, POR and Achievements.
-                  Tap a placed bubble (or the ✕ below) to remove it.
-                </p>
-              </div>
-            )}
-          </div>
+      {/* ---- Live A4 canvas — FINAL v2.1: FULL unclipped height. The sheet
+             drops the aspect-box lock + internal scroll (the old "cramped
+             clipping"); it renders min-h-[1123px] with overflow visible and
+             GROWS with multi-page content, scrolling naturally inside the
+             right column. sheetWrapRef stays on the wrapper for the workspace's
+             overflow measurement (now derived from the sheet's rendered width). ---- */}
+      <div ref={sheetWrapRef} className='mx-auto mt-3 w-full max-w-[794px]'>
+        <div className='relative w-full rounded-md bg-white shadow-2xl ring-2 ring-transparent'>
+          <DataContext.Provider value={previewContext}>
+            <Page className='min-h-[1123px]! overflow-visible!' />
+          </DataContext.Provider>
+          {canvasIsEmpty && (
+            <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 p-6 text-center'>
+              <span className='text-2xl' aria-hidden='true'>🎯</span>
+              <p className='text-sm font-bold text-slate-700'>Tap palette bubbles to build your resume</p>
+              <p className='max-w-[26rem] text-xs text-slate-500'>
+                Tap an available bubble to add it — Personal Details goes first,
+                then Education, Experience, Projects, Skills, POR and Achievements.
+                Tap a placed bubble (or the ✕ below) to remove it.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ---- Placed-item manifest (reorder / remove) ---- */}
+      {/* ---- Section Order / Reorder pane — FINAL v2.1: sits DIRECTLY below
+             the A4 page inside the same scrollable right column ---- */}
       <div className='mt-3 flex flex-col gap-2 rounded-2xl border border-white/10 bg-slate-900/60 p-3'>
         <span className='text-[10px] font-bold uppercase tracking-[0.18em] text-white/45'>
-          Canvas manifest — reorder / remove
+          Section order — reorder / remove
         </span>
         {canvasIsEmpty ? (
           <p className='text-[11px] text-white/35'>

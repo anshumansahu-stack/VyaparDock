@@ -28,6 +28,8 @@ import ProjectIngestPanel from './ProjectIngestPanel'
 import ResumeStorageTab from './ResumeStorageTab'
 import VaultEnhanceButton from './VaultEnhanceButton'
 import OneLineDescriptionBox from '../common/OneLineDescriptionBox'
+import { useGarudRequestsActive } from '../../utils/garudRequests'
+import { allowClick } from '../../utils/clickGuard'
 
 // The exact 13-key create_resume personalDetails schema (labels mirror the
 // builder's PersonalDetails step).
@@ -330,6 +332,10 @@ const pageClasses =
 
 const VaultPage = () => {
   const { user, vault, completion, authStatus, updateVault, refreshVault } = useAuth()
+  // Guardrail 1 (FINAL v2.1) — Save Vault stays locked while ANY Garud AI
+  // request (project README ingestion / per-entry enhancer) is in flight
+  // (shared counter in utils/garudRequests.js).
+  const garudAiBusy = useGarudRequestsActive()
   const [draft, setDraft] = useState(() => vaultToDraft(vault))
   const [saving, setSaving] = useState(false)
   const [openSections, setOpenSections] = useState(() => new Set(['personalDetails']))
@@ -568,7 +574,10 @@ const VaultPage = () => {
   }
 
   const handleSave = async () => {
-    if (saving) return
+    if (!allowClick('vault-save')) return
+    // Guardrail 1 — locked while a Garud AI request (README ingestion /
+    // per-entry enhancer) is in flight.
+    if (saving || garudAiBusy) return
     setSaving(true)
     try {
       await updateVault(draftToVault(draft))
@@ -665,11 +674,18 @@ const VaultPage = () => {
             <h1 className='font-[Poppins] text-2xl font-bold text-white md:text-3xl'>
               🗄️ Master Profile Vault
             </h1>
+            {/* Guardrail 1 — aria-disabled (NOT HTML disabled) while Garud AI
+                processes or a save is in flight, so spam clicks still register
+                with the click guard inside handleSave. */}
             <button
               type='button'
               onClick={handleSave}
-              disabled={saving}
-              className={saveButtonClasses}
+              aria-disabled={saving || garudAiBusy ? 'true' : undefined}
+              title={garudAiBusy ? 'Wait for Garud AI to finish processing' : undefined}
+              className={
+                saveButtonClasses +
+                (saving || garudAiBusy ? ' cursor-not-allowed opacity-50 saturate-50' : '')
+              }
             >
               {saving ? 'Saving…' : '💾 Save Vault'}
             </button>
@@ -839,8 +855,12 @@ const VaultPage = () => {
           <button
             type='button'
             onClick={handleSave}
-            disabled={saving}
-            className={saveButtonClasses}
+            aria-disabled={saving || garudAiBusy ? 'true' : undefined}
+            title={garudAiBusy ? 'Wait for Garud AI to finish processing' : undefined}
+            className={
+              saveButtonClasses +
+              (saving || garudAiBusy ? ' cursor-not-allowed opacity-50 saturate-50' : '')
+            }
           >
             {saving ? 'Saving…' : '💾 Save Vault'}
           </button>

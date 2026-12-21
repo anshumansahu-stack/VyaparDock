@@ -18,10 +18,12 @@
 // is never overwritten.
 // projectType / proofUrl / sourceNotes persist into the draft project entry via
 // onChange → PUT /api/vault (vault_store._apply_project_extensions).
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { PROJECT_INGEST_ENDPOINT } from '../../config'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils.js'
+import { beginGarudRequest, endGarudRequest } from '../../utils/garudRequests'
+import { allowClick } from '../../utils/clickGuard'
 
 // Client-side proof URL validation — mirrors the backend's ^https?:// gate.
 const isValidHttpUrl = (value) => /^https?:\/\/\S+/i.test(String(value || '').trim())
@@ -56,6 +58,9 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
   const [result, setResult] = useState(null)
   const [urlError, setUrlError] = useState('')
   const fileInputRef = useRef(null)
+  // Per-INSTANCE spam-guard key (each project card's panel is its own window) —
+  // useId is the purity-safe, stable per-instance primitive.
+  const guardKey = useId()
 
   const handleModeToggle = (nextType) => {
     if (nextType === projectType) return
@@ -142,6 +147,7 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
   }
 
   const runIngest = async () => {
+    if (!allowClick(`${guardKey}-ingest`)) return
     const notes = projectType === 'technical' ? rawText.trim() : String(sourceNotes).trim()
     const trimmedUrl = proofUrl.trim()
     if (projectType === 'technical' && !notes) {
@@ -160,6 +166,8 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
       }
     }
     setAnalyzing(true)
+    // Guardrail 1 — Save Vault stays locked while the README ingestion runs.
+    beginGarudRequest()
     try {
       if (notes && projectType === 'technical') onChange('sourceNotes', notes)
       const response = await fetch(PROJECT_INGEST_ENDPOINT, {
@@ -192,6 +200,7 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
       toast.error(error?.message || 'Garud ingestion failed')
       console.error('[Vault] Project ingest failed:', error)
     } finally {
+      endGarudRequest()
       setAnalyzing(false)
     }
   }

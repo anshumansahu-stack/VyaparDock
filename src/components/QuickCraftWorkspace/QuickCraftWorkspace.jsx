@@ -76,9 +76,13 @@ const QuickCraftWorkspace = () => {
   // FINAL v2.1 — toolbar "Save Resume": snapshots the assembled canonical
   // create_resume draft (+ template; imageUrl rides inside the draft) into
   // Vault Resume Storage via the shared pipeline (label prompt → POST →
-  // refreshVault → "Resume saved to Vault" toast).
+  // refreshVault → "Resume saved to Vault" toast). Guardrail: locked while
+  // Garud AI is processing a JD.
   const { saveResume, saving: savingResume } = useSaveResumeToVault()
-  const handleSaveResume = () => saveResume({ resumeData: draft, template })
+  const handleSaveResume = () => {
+    if (garudProcessing) return
+    saveResume({ resumeData: draft, template })
+  }
 
   const commit = useCallback((nextCanvas) => {
     setBoard((state) => ({
@@ -141,10 +145,11 @@ const QuickCraftWorkspace = () => {
     queueMicrotask(() => setGarudOpen(true))
   }, [authStatus, vault])
 
-  // Page-overflow measurement — the A4 sheet's scrollHeight vs one page box
-  // (rAF callback so the setState stays out of the effect body). The sheet
-  // (Page's .papertoprint) is height-locked to the aspect box and clips, so
-  // scrollHeight always carries the full rendered content height.
+  // Page-overflow measurement — the A4 sheet's scrollHeight vs one A4 page
+  // height (rAF callback so the setState stays out of the effect body).
+  // FINAL v2.1: the sheet now renders at FULL natural height (no aspect-box
+  // clipping), so one page's height is derived from the sheet's own rendered
+  // width (794:1123 @96dpi) instead of a locked wrapper box.
   const measureKey = useMemo(() => JSON.stringify(draft), [draft])
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -152,7 +157,8 @@ const QuickCraftWorkspace = () => {
       if (!wrap) return
       const sheet = wrap.querySelector('.papertoprint')
       if (!sheet) return
-      const pageHeight = wrap.clientHeight
+      const sheetWidth = sheet.clientWidth || wrap.clientWidth
+      const pageHeight = sheetWidth * (1123 / 794)
       if (!pageHeight) return
       setPageCount(Math.max(1, Math.ceil(sheet.scrollHeight / pageHeight)))
     })
@@ -282,12 +288,16 @@ const QuickCraftWorkspace = () => {
   }, [canvas, allById, commit])
 
   const clearCanvas = () => {
+    // Guardrail: locked while Garud AI is processing a JD.
+    if (garudProcessing) return
     commit(emptyCanvas())
     toast.info('Canvas cleared — Ctrl+Z to undo')
   }
 
   // --- Proceed to Editor: minimums gate → SweetAlert summary → handoff ---
   const handleProceed = async () => {
+    // Guardrail: locked while Garud AI is processing a JD.
+    if (garudProcessing) return
     const missing = missingMinimumSections(canvas)
     if (missing.length) {
       setHighlightMissing(true)
@@ -438,10 +448,12 @@ const QuickCraftWorkspace = () => {
           />
         </aside>
 
-        {/* Right column (w-2/3 on desktop) — fixed toolbar + scrollable canvas
-            (the column itself never scrolls; QuickCraftCanvas owns the
-            flex-1 min-h-0 overflow-y-auto page viewport) */}
-        <main className='w-full lg:w-2/3 lg:h-full lg:min-h-0 lg:flex lg:flex-col'>
+        {/* Right column (w-2/3 on desktop) — FINAL v2.1: the ENTIRE column is
+            the vertical scroll container (overflow-y-auto h-full min-h-0).
+            Inside it: a sticky toolbar, the FULL-height unclipped A4 sheet
+            (multi-page content extends the sheet naturally), and the Section
+            Order / Reorder pane directly below the page — one natural scroll. */}
+        <main className='no-scrollbar w-full lg:w-2/3 lg:h-full lg:min-h-0 lg:overflow-y-auto'>
           <QuickCraftCanvas
             canvas={canvas}
             draft={draft}
