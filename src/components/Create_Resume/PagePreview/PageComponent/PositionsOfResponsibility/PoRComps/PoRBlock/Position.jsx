@@ -1,4 +1,3 @@
-import React from 'react'
 import TextFieldContainer from '../../../../PageAuxiliaries/TextFieldContainer';
 
 const Position = (props) => {

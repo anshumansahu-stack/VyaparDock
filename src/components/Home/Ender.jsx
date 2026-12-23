@@ -1,4 +1,3 @@
-import React from 'react'
 import Footerbutton from '../buttons/Footerbutton'
 
 const Ender = () => {

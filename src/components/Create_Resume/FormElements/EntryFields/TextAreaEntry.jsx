@@ -17,7 +17,7 @@
 //     }
 //   };
 
-//   const handleFocus = (e) => {
+//   const handleFocus = () => {
 //     // If the box is empty, start it with a bullet point immediately
 //     if (e.target.value === "") {
 //       e.target.value = "– ";
@@ -49,7 +49,6 @@
 
 // export default TextAreaEntry
 
-import React from 'react'
 import { Controller } from 'react-hook-form'
 import FormError from '../FormAuxiliaries/FormError'
 
@@ -85,7 +84,7 @@ const TextAreaEntry = (props) => {
           }
         };
 
-        const handleFocus = (e) => {
+        const handleFocus = () => {
           // If empty, initialize with a bullet point via RHF state
           if (!field.value || field.value === "") {
             field.onChange("– ");

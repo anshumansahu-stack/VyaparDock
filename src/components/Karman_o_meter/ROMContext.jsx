@@ -95,7 +95,7 @@ export const persistResults = (results, extras = {}) => {
     // always part of the persisted karman_results payload (context state and
     // sessionStorage stay in sync because both consume this same shape).
     sessionStorage.setItem('karman_results', JSON.stringify(normalizeDiagnostic(results, extras)));
-  } catch (error) {
+  } catch {
     // sessionStorage can be unavailable (private mode / SSR); fail silently.
   }
 };
@@ -105,7 +105,7 @@ export const readStoredResults = () => {
     const raw = sessionStorage.getItem('karman_results');
     if (!raw) return null;
     return normalizeDiagnostic(JSON.parse(raw));
-  } catch (error) {
+  } catch {
     return null;
   }
 };
@@ -113,7 +113,7 @@ export const readStoredResults = () => {
 export const clearStoredResults = () => {
   try {
     sessionStorage.removeItem('karman_results');
-  } catch (error) {
+  } catch {
     // ignore
   }
 };
@@ -164,7 +164,7 @@ export const storePrebuiltResume = ({ text, label } = {}) => {
         })
       );
     }
-  } catch (error) {
+  } catch {
     // sessionStorage unavailable (private mode / SSR); fail silently.
   }
 };
@@ -181,7 +181,7 @@ export const readStoredPrebuiltResume = () => {
         ? parsed.label.trim()
         : 'Builder_LiveDraft.txt';
     return { text, label };
-  } catch (error) {
+  } catch {
     return null;
   }
 };
@@ -189,7 +189,7 @@ export const readStoredPrebuiltResume = () => {
 export const clearStoredPrebuiltResume = () => {
   try {
     sessionStorage.removeItem(PREBUILT_RESUME_STORAGE_KEY);
-  } catch (error) {
+  } catch {
     // ignore
   }
 };

@@ -1,4 +1,3 @@
-import React from 'react'
 import NameOfProject from './ProjectBlock/NameOfProject'
 import Skills from './ProjectBlock/Skills'
 import DateBlock from './ProjectBlock/DateBlock'

@@ -24,7 +24,6 @@
 
 // export default TextEntry
 
-import React from 'react'
 import { Controller } from 'react-hook-form'
 import FormError from '../FormAuxiliaries/FormError'
 

@@ -1,4 +1,3 @@
-import React from 'react'
 import TextFieldContainer from '../../../../PageAuxiliaries/TextFieldContainer';
 
 const formatResumeDate = (dateString) => { // Converts YYYY-MM-DD to month-YYYY
@@ -9,7 +8,7 @@ const formatResumeDate = (dateString) => { // Converts YYYY-MM-DD to month-YYYY
     if (!dateString.includes('-')) return dateString;
 
     try {
-        const [year, month, day] = dateString.split('-');
+        const [year, month] = dateString.split('-');
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const monthIndex = parseInt(month, 10) - 1;
 
@@ -17,7 +16,7 @@ const formatResumeDate = (dateString) => { // Converts YYYY-MM-DD to month-YYYY
             return `${months[monthIndex]} ${year}`; // Outputs clean "Jan 2025" strings on the canvas
         }
         return dateString;
-    } catch (e) {
+    } catch {
         return dateString; // Clean fallback if a parsing error pops up
     }
 }

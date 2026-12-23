@@ -11,8 +11,16 @@ const FileEntry = (props) => {
     const context = useContext(ROMContext)
     const prebuiltResume = context?.prebuiltResume ?? null
 
-    // Update file info when resumeFile changes
-    React.useEffect(() => {
+    // Update file info when resumeFile changes — RENDER-PHASE reset (the
+    // house pattern in VaultPage.jsx / Navbar.jsx dropdowns): when the
+    // incoming file identity changes, resync all three display states
+    // DURING render instead of a setState-in-effect cascade
+    // (react-hooks/set-state-in-effect). The `undefined` sentinel makes the
+    // very first render resync too, preserving the old effect's mount
+    // behaviour for an already-present resumeFile handoff.
+    const [prevResumeFile, setPrevResumeFile] = React.useState(undefined)
+    if (prevResumeFile !== props.resumeFile) {
+        setPrevResumeFile(props.resumeFile)
         if (props.resumeFile) {
             setFileName(props.resumeFile.name)
             setFileSize(`${(props.resumeFile.size / 1024).toFixed(1)} KB`)
@@ -22,7 +30,7 @@ const FileEntry = (props) => {
             setFileSize('')
             setErrorMessage('')
         }
-    }, [props.resumeFile])
+    }
 
     const processFile = (file) => {
         if (!file) return

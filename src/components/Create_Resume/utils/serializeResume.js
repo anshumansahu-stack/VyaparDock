@@ -10,7 +10,7 @@
 // claims, and multi-line descriptions are flattened to "- " bullet lines.
 // ---------------------------------------------------------------------------
 
-const VERIFY_TAG_PATTERN = /[\[(]\s*VERIFY\s*[\])]/gi;
+const VERIFY_TAG_PATTERN = /[[(]\s*VERIFY\s*[\])]/gi;
 
 const cleanText = (value) => {
   if (typeof value !== 'string') return '';

@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Hero headline — dominant display type with a subtle accent on "Ready?",
 // matching the "Audit Report" accent on the results page.

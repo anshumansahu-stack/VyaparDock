@@ -1,4 +1,3 @@
-import React from 'react'
 import microsoftImg from '../../../assets/microsoft.jpeg'
 
 const Jobupdates = () => {

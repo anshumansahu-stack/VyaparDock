@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // Semi-circular gauge geometry: viewBox="0 0 200 115", radius 85.
 const RADIUS = 85

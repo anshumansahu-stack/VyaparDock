@@ -1,10 +1,10 @@
-import React, { useContext } from 'react'
+import { useContext } from 'react'
 import { DataContext } from '../../../../DataContext'
 import call from '../../../../../../assets/headericons/call.svg'
 import TextFieldContainer from '../../../PageAuxiliaries/TextFieldContainer'
 import ImageContainer from '../../../PageAuxiliaries/ImageContainer'
 const AltPhone = (props) => {
-    const { Data, setData, liveData } = useContext(DataContext)
+    const { liveData } = useContext(DataContext)
     if (liveData?.altphone && liveData.altphone.trim() !== '') {
         return (
             <TextFieldContainer className={'font-[Lora] h-[3cqw]! '+props.className || ""}>

@@ -1,4 +1,3 @@
-import React from 'react'
 import NameOfOrg from './EduBlock/NameOfOrg'
 import Degree from './EduBlock/Degree'
 import Board from './EduBlock/Board'

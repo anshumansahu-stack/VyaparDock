@@ -1,4 +1,4 @@
-import React, { useContext } from 'react'
+import { useContext } from 'react'
 import FormLabel from '../../../FormElements/FormAuxiliaries/FormLabel'
 import TextEntry from '../../../FormElements/EntryFields/TextEntry'
 import FormDiv from '../../../FormElements/Containers/FormDiv'
@@ -9,7 +9,7 @@ import { DataContext } from '../../../DataContext'
 import ObjectContainer from '../../../FormElements/Containers/ObjectContainer'
 
 const PersonalDetails = () => {
-  const { Data, setData, liveData, methods, onSubmit, } = useContext(DataContext)
+  const { methods, onSubmit } = useContext(DataContext)
 
   return (
     <MainForm onSubmit={methods.handleSubmit(onSubmit)}>
@@ -105,7 +105,7 @@ const PersonalDetails = () => {
               control={methods.control}
               validation={{
                 required: "Phone number is required",
-                pattern: { value: /^\+?[0-9\s\-]{10,15}$/, message: "Invalid phone format structure" }
+                pattern: { value: /^\+?[0-9\s-]{10,15}$/, message: "Invalid phone format structure" }
               }}
             ></TextEntry>
           </FormSubDiv>
@@ -118,7 +118,7 @@ const PersonalDetails = () => {
               formState={methods.formState}
               control={methods.control}
               validation={{
-                pattern: { value: /^\+?[0-9\s\-]{10,15}$/, message: "Invalid alternative phone format" }
+                pattern: { value: /^\+?[0-9\s-]{10,15}$/, message: "Invalid alternative phone format" }
               }}
             ></TextEntry>
           </FormSubDiv>

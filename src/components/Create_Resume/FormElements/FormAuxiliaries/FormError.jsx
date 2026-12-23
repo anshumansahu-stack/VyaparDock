@@ -1,4 +1,3 @@
-import React from 'react'
 
 const FormError = (props) => {
     // Read all the errors from the context of react hook form

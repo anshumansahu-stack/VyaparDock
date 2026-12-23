@@ -1,4 +1,3 @@
-import React from 'react'
 import Jobupdates from './Jobupdates'
 import Social_media from './Social_media'
 import CreateResume from './CreateResume'

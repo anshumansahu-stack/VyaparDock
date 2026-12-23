@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Color grading per category (skills vs. keywords, matched vs. missing).
 const VARIANTS = {

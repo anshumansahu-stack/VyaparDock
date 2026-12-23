@@ -1,4 +1,3 @@
-import React from 'react'
 import CTA1 from '../buttons/CTA1'
 import herobg from '../../assets/hero_bg.png'
 import { useState } from 'react'

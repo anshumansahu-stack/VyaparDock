@@ -1,4 +1,3 @@
-import React from 'react'
 import CTA1 from '../../buttons/CTA1'
 import BOOMAIIMG from '../../../assets/BOOMAI.jpg'
 const BOOMAI = () => {

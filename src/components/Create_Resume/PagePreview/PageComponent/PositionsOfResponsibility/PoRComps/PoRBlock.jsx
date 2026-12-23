@@ -1,4 +1,3 @@
-import React from 'react'
 import Position from './PoRBlock/Position'
 import Organisation from './PoRBlock/Organisation'
 import PosDesc from './PoRBlock/PosDesc'

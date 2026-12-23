@@ -1,4 +1,3 @@
-import React from 'react'
 import { useContext } from 'react'
 import { DataContext } from '../../DataContext'
 const ImageContainer = (props) => {

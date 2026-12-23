@@ -73,7 +73,14 @@ export const AuthProvider = ({ children }) => {
           throw new Error(data?.detail || `Google sign-in failed (HTTP ${response.status})`)
         }
         applySession(data)
-        toast.success(`Signed in as ${data?.user?.name || data?.user?.email || 'Google user'}`)
+        // Purification — welcome toast: greet by FIRST name, extracted
+        // cleanly from the session user (user.name → given_name fallback);
+        // a nameless profile degrades to the safe "Welcome!" toast.
+        const sessionUser = data?.user || {}
+        const firstName =
+          String(sessionUser.name || '').trim().split(/\s+/)[0] ||
+          String(sessionUser.given_name || '').trim()
+        toast.success(firstName ? `Welcome, ${firstName}!` : 'Welcome!')
         return data
       } catch (error) {
         if (error instanceof TypeError) {

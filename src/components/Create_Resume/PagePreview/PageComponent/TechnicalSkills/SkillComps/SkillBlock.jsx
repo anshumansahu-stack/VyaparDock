@@ -1,7 +1,5 @@
-import React from 'react'
 import NameOfCategory from './SkillBlock/NameOfCategory'
 import Skills from './SkillBlock/Skills'
-import TextFieldContainer from '../../../PageAuxiliaries/TextFieldContainer'
 
 const SkillBlock = (props) => {
   return (

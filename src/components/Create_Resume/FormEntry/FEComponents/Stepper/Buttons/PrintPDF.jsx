@@ -1,4 +1,3 @@
-import React from 'react'
 import ButtonLayout from './ButtonLayout'
 
 const PrintPDF = (props) => {

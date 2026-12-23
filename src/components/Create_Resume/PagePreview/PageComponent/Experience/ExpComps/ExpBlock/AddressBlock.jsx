@@ -1,4 +1,3 @@
-import React from 'react'
 import TextFieldContainer from '../../../../PageAuxiliaries/TextFieldContainer';
 const AddressBlock = (props) => {
   const StateVal = typeof props.exp?.jobstate === 'string' ? props.exp.jobstate.trim() : ''; // Avoid react not an object error

@@ -22,6 +22,7 @@ import {
 } from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
 import { VAULT_ARTIFACT_DELETE_ENDPOINT } from '../../config'
 import { VAULT_SEED_STORAGE_FLAG, buildDummyVaultPayload } from './vaultDummySeed'
+import { buildAnshumanVaultPayload } from './vaultAnshumanLoader'
 import CoverLetterTab from './CoverLetterTab'
 import JDStorageTab from './JDStorageTab'
 import ProjectIngestPanel from './ProjectIngestPanel'
@@ -436,30 +437,51 @@ const VaultPage = () => {
     navigate('/create_resume')
   }
 
-  // Subphase 2B developer console helper — attach window.seedVaultDummyData on
-  // mount (deleted on unmount) and honour the one-shot localStorage trigger
-  // ('vyapardock_vault_seed' === '1', consumed immediately), so EITHER
-  //   • running `window.seedVaultDummyData()` in DevTools, OR
-  //   • setting the localStorage flag and reloading
-  // populates the 7-section form with the exact dummy baseline and persists it
-  // via updateVault → PUT /api/vault (MongoDB). The seeded stress profile
-  // (13/13 personal keys + 10 valid entries per section) scores exactly 100%
-  // under the FINAL v2 completion model, so the Naukri-style ring flips green
-  // immediately. Guests hit the 401 error path with a visible toast until they sign in.
+  // Developer console helpers (attached on mount, deleted on unmount):
+  //   • window.stressDataTest() — the Subphase 2B stress seeder (Purification
+  //     rename of window.seedVaultDummyData, which is kept as a TEMPORARY
+  //     deprecated alias below). Populates the 7-section form with the dummy
+  //     baseline (13/13 personal keys + 10 valid entries per section = exactly
+  //     100% under the FINAL v2 completion model) and persists it via
+  //     updateVault → PUT /api/vault (MongoDB). The one-shot localStorage
+  //     trigger ('vyapardock_vault_seed' === '1', consumed immediately) still
+  //     fires it on reload.
+  //   • window.addAnshumanData() — loads Anshuman's complete, deduplicated
+  //     profile compiled from both uploaded CVs (vaultAnshumanLoader.js) into
+  //     the Master Profile Vault, matching the exact canonical master_vault /
+  //     create_resume schema; PUT /api/vault canonicalizes it server-side and
+  //     auto-extracts the hidden per-entry skillBags.
+  // Guests hit the 401 error path with a visible toast until they sign in.
   useEffect(() => {
-    const seedVaultDummyData = async () => {
+    const stressDataTest = async () => {
       try {
         const data = await updateVault(buildDummyVaultPayload())
-        console.log('✅ Vault seeded with dummy data and saved to MongoDB')
-        toast.success(`Vault seeded — completion ${data?.completion ?? '?'}%`)
+        console.log('✅ Vault seeded with stress-test data and saved to MongoDB')
+        toast.success(`Stress data seeded — completion ${data?.completion ?? '?'}%`)
         return data
       } catch (error) {
-        console.error('[Vault] Dummy seed failed:', error)
+        console.error('[Vault] Stress seed failed:', error)
         toast.error(error?.message || 'Vault seeding failed — sign in with Google first?')
         return null
       }
     }
-    window.seedVaultDummyData = seedVaultDummyData
+    const addAnshumanData = async () => {
+      try {
+        const data = await updateVault(buildAnshumanVaultPayload())
+        console.log('✅ Anshuman profile loaded into the Master Vault and saved to MongoDB')
+        toast.success(`Anshuman profile loaded — completion ${data?.completion ?? '?'}%`)
+        return data
+      } catch (error) {
+        console.error('[Vault] Anshuman profile load failed:', error)
+        toast.error(error?.message || 'Vault load failed — sign in with Google first?')
+        return null
+      }
+    }
+    window.stressDataTest = stressDataTest
+    // TEMPORARY deprecated alias — the old Subphase 2B name keeps working
+    // for existing bookmarks/docs; remove once everything moves to the new name.
+    window.seedVaultDummyData = stressDataTest
+    window.addAnshumanData = addAnshumanData
 
     let flagSet = false
     try {
@@ -470,10 +492,12 @@ const VaultPage = () => {
     } catch {
       // Storage unavailable — manual console seeding still works.
     }
-    if (flagSet) seedVaultDummyData()
+    if (flagSet) stressDataTest()
 
     return () => {
+      delete window.stressDataTest
       delete window.seedVaultDummyData
+      delete window.addAnshumanData
     }
   }, [updateVault])
 

@@ -1,6 +1,11 @@
 // Subphase 2B developer tooling — dummy profile seeder for /vault, expanded
 // into the FINAL v2 end-to-end STRESS-TEST baseline.
 //
+// Purification rename — the console helper that fires this seeder is now
+// `window.stressDataTest()` (the old `window.seedVaultDummyData()` name is
+// kept as a temporary deprecated alias in VaultPage.jsx). The REAL profile
+// loader lives in ./vaultAnshumanLoader.js (`window.addAnshumanData()`).
+//
 // buildDummyVaultPayload() returns the 7-section master_vault dataset:
 //   • Personal Details — ALL 13 canonical keys populated (13/13),
 //   • 10 rich, distinct entries per repeatable section (60 entries total),
@@ -9,7 +14,8 @@
 // stress-tests /vault, /quick_craft, /create_resume and /karman_o_meter.
 //
 // Trigger paths (wired in VaultPage.jsx):
-//   1. window.seedVaultDummyData() in DevTools while /vault is mounted.
+//   1. window.stressDataTest() in DevTools while /vault is mounted (the old
+//      window.seedVaultDummyData() name still works as a temporary alias).
 //   2. localStorage.setItem('vyapardock_vault_seed', '1') + reload — the flag
 //      is consumed immediately on mount.
 // Both persist through updateVault → PUT /api/vault (MongoDB). Under the
@@ -45,7 +51,8 @@ export const VAULT_SEED_STORAGE_FLAG = 'vyapardock_vault_seed'
 
 // Fresh UUID v4 per entry per build — crypto.randomUUID when available,
 // otherwise a manual v4 template (backend _ensure_vault_id validates the form).
-const makeVaultId = () => {
+// Exported so vaultAnshumanLoader.js reuses the exact same id minting rule.
+export const makeVaultId = () => {
   if (typeof crypto !== 'undefined' && crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }

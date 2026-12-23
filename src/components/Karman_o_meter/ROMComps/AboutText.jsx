@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Supporting copy — deliberately dialed back so it supports the headline.
 const AboutText = () => {

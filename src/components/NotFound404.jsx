@@ -1,4 +1,3 @@
-import React from 'react'
 import NotFoundImg from '../assets/404NF/404NotFound1.png'
 const NotFound404 = () => {
   return (

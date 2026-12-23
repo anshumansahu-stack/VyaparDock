@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import CTA1 from '../../buttons/CTA1'
 import accentureBG from '../../../assets/Top_Hiring_Companies/accenture.jpg'
 import deloitteBG from '../../../assets/Top_Hiring_Companies/deloitte.jpg'

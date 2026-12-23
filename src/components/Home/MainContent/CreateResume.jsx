@@ -1,4 +1,3 @@
-import React from 'react'
 import CTA2 from '../../buttons/CTA2'
 import resumemakebg from '../../../assets/resume_making.jpg'
 import Headline from '../Containers/Headline'

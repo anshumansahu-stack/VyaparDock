@@ -1,4 +1,3 @@
-import React from 'react'
 import { DataContext } from '../../DataContext'
 import { useContext } from 'react'
 // Template-aware section divider — border weight/color follows the selected

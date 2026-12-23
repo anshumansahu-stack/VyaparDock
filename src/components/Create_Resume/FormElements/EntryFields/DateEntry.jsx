@@ -35,7 +35,6 @@
 
 // export default DateEntry
 
-import React from 'react'
 import { Controller } from 'react-hook-form'
 import FormError from '../FormAuxiliaries/FormError';
 

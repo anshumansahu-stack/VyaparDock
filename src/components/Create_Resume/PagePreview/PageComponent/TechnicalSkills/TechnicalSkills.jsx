@@ -1,4 +1,4 @@
-import React, { useContext } from 'react'
+import { useContext } from 'react'
 import { DataContext } from '../../../DataContext'
 import Separator from '../../PageAuxiliaries/Separator'
 import TitleField from '../../PageAuxiliaries/TitleField'

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { copyTextToClipboard } from './clipboard'
 
 // Share panel rendered in normal document flow under the "Share Output" button.

@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Top status pill — mirrors the "• Analysis Complete" badge on the results page.
 const TitleText = () => {

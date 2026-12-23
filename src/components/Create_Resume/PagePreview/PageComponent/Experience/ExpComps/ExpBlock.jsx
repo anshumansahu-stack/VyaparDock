@@ -1,4 +1,3 @@
-import React from 'react'
 import JobTitle from './ExpBlock/JobTitle'
 import Employer from './ExpBlock/Employer'
 import JobDesc from './ExpBlock/JobDesc'
