@@ -31,8 +31,12 @@ const TitleField = (props) => {
   }
 
   if (template === 'minimal') {
+    // Purification (Task 3) — Executive Minimal section headings render in
+    // Lora 600: the exec-minimal-heading marker (index.css) scopes the Lora
+    // family to minimal headings only, so the Inter utility is dropped here
+    // (Classic Serif + Modern Teal headings stay untouched).
     return (
-      <div className={SANS + ' text-[1.5cqw] font-semibold uppercase tracking-[0.16em] text-slate-800 print:text-slate-900 ' + (props.className || '')}>
+      <div className={'exec-minimal-heading text-[1.5cqw] font-semibold uppercase tracking-[0.16em] text-slate-800 print:text-slate-900 ' + (props.className || '')}>
         {props.title}
       </div>
     )

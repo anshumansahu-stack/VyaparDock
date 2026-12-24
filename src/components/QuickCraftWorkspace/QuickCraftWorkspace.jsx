@@ -18,14 +18,19 @@ import {
   QUICKCRAFT_HANDOFF_STORAGE_KEY,
   QUICKCRAFT_RESUME_STORAGE_KEY,
 } from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
+import { setActiveResume } from '../Vault/activeResumeStore'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import {
   QUICK_CRAFT_SECTIONS,
+  QUICK_CRAFT_TEMPLATES,
   assembleDraft,
   buildVaultBubbles,
   currentCanvasIds,
+  deriveSectionOrder,
   emptyCanvas,
+  emptyOverlays,
   missingMinimumSections,
+  rebuildCanvasFromDraft,
   templateAllowsImage,
 } from './canvasModel'
 import GarudAutoSelectModal from './GarudAutoSelectModal'
@@ -40,12 +45,30 @@ const QuickCraftWorkspace = () => {
   const navigate = useNavigate()
   const location = useLocation()
 
+  // Purification (Task 2) — one-shot consumption of the TWO-WAY canvas-load
+  // channel (editor "← Back to QuickCraft" return handoff / Vault Resume
+  // Storage "Load into QuickCraft →") DIRECTLY FROM ROUTER STATE — the
+  // sessionStorage channel (and its "browser storage is not accessible"
+  // failure mode) is GONE: saved-resume state hydrates from the navigation
+  // state / Vault context, never from browser storage. Read EXACTLY once per
+  // fiber during render (the StrictMode double-render sees the populated
+  // ref); the rebuild itself waits for the vault (async auth).
+  const canvasLoadRef = useRef(undefined)
+  if (canvasLoadRef.current === undefined) {
+    const payload = location.state?.loadResume
+    canvasLoadRef.current = payload && typeof payload === 'object' ? payload : null
+  }
+
   // Bounded 5-step undo/redo board — ONE state object keeps the updaters pure
-  // (StrictMode-safe). Any new action clears the redo branch.
-  const [{ canvas, past, future }, setBoard] = useState(() => ({
+  // (StrictMode-safe). Any new action clears the redo branch. `overlays`
+  // (Purification) carries the manual editor edits that survive round trips:
+  // edits (placed-entry content replacements), added (editor-created entries)
+  // and the personal-details override.
+  const [{ canvas, past, future, overlays }, setBoard] = useState(() => ({
     canvas: emptyCanvas(),
     past: [],
     future: [],
+    overlays: emptyOverlays(),
   }))
   const [template, setTemplate] = useState('classic')
   const [garudOpen, setGarudOpen] = useState(false)
@@ -54,10 +77,23 @@ const QuickCraftWorkspace = () => {
   // Garud re-entry point (bubble + toolbar) is locked until the selection
   // populates the canvas.
   const [garudProcessing, setGarudProcessing] = useState(false)
+  // Purification (Task 3) — adaptive wait state for the in-flight Garud JD
+  // request: the modal owns the request (startJdProcessingRequest) and reports
+  // { elapsed, slow, keepWaiting } every second; the palette's Garud card
+  // renders the live counter + Keep Waiting / Cancel controls after 20s.
+  const [garudWait, setGarudWait] = useState(null)
+  const garudControlsRef = useRef(null)
   const openGarudModal = () => {
     if (garudProcessing) return
     setGarudOpen(true)
   }
+  const handleGarudWait = useCallback((waitInfo) => setGarudWait(waitInfo), [])
+  const handleGarudProcessing = useCallback((processing) => {
+    setGarudProcessing(processing)
+    if (!processing) setGarudWait(null)
+  }, [])
+  const handleKeepWaiting = useCallback(() => garudControlsRef.current?.keepWaiting?.(), [])
+  const handleCancelGarud = useCallback(() => garudControlsRef.current?.cancel?.(), [])
   const [highlightMissing, setHighlightMissing] = useState(false)
   const [pageCount, setPageCount] = useState(1)
   const sheetWrapRef = useRef(null)
@@ -65,7 +101,13 @@ const QuickCraftWorkspace = () => {
   const jdPromptLatch = useRef(false)
 
   const { bubblesBySection, allById } = useMemo(() => buildVaultBubbles(vault), [vault])
-  const draft = useMemo(() => assembleDraft(canvas, vault, template), [canvas, vault, template])
+  // Purification — the assembled draft layers the manual-edit overlays
+  // (edits / added / personal) over the vault-backed entries, so manual
+  // editor edits survive every QuickCraft <-> Editor round trip.
+  const draft = useMemo(
+    () => assembleDraft(canvas, vault, template, overlays),
+    [canvas, vault, template, overlays]
+  )
 
   // FINAL v2 — the Garud modal's saved-JD dropdown feeds off the vault's
   // savedJDs bucket; "Build in QuickCraft →" from Vault JD Storage hands the
@@ -73,25 +115,81 @@ const QuickCraftWorkspace = () => {
   const savedJDs = Array.isArray(vault?.savedJDs) ? vault.savedJDs : []
   const initialJD = typeof location.state?.jd === 'string' ? location.state.jd : ''
 
-  // FINAL v2.1 — toolbar "Save Resume": snapshots the assembled canonical
-  // create_resume draft (+ template; imageUrl rides inside the draft) into
-  // Vault Resume Storage via the shared pipeline (label prompt → POST →
-  // refreshVault → "Resume saved to Vault" toast). Guardrail: locked while
-  // Garud AI is processing a JD.
+  // Purification — toolbar SAVE / SAVE AS with atomic file semantics: with an
+  // open resumeId (the active session store) SAVE PUTs that exact unit IN
+  // PLACE ("Saved [title]" toast — never a duplicate clone); with no open
+  // file SAVE prompts for a filename and POSTs a new unit. SAVE AS always
+  // creates an independent copy and switches the session to it. Guardrail:
+  // locked while Garud AI is processing a JD.
   const { saveResume, saving: savingResume } = useSaveResumeToVault()
+  const savePayload = () => ({
+    resumeData: draft,
+    template,
+    profileImage: canvas.image && templateAllowsImage(template) ? canvas.image : '',
+    sectionOrder: deriveSectionOrder(draft),
+  })
   const handleSaveResume = () => {
     if (garudProcessing) return
-    saveResume({ resumeData: draft, template })
+    saveResume({ ...savePayload(), mode: 'save' })
+  }
+  const handleSaveAsResume = () => {
+    if (garudProcessing) return
+    saveResume({ ...savePayload(), mode: 'save-as' })
   }
 
-  const commit = useCallback((nextCanvas) => {
+  const commit = useCallback((nextCanvas, nextOverlays) => {
     setBoard((state) => ({
       canvas: nextCanvas,
       past: [...state.past, state.canvas].slice(-5),
       future: [],
+      // Overlays ride along unchanged unless the caller supplies a patch
+      // (removing a placed entry drops its manual-edit overlay).
+      overlays: nextOverlays || state.overlays,
     }))
     setHighlightMissing(false)
   }, [])
+
+  // Purification — apply the one-shot canvas-load handoff (editor return /
+  // saved-resume load) as soon as the vault is available (async auth). The
+  // queueMicrotask deferral keeps the setState out of the effect body — the
+  // established house pattern (the JD-prompt effect above).
+  const canvasLoadAppliedRef = useRef(false)
+  useEffect(() => {
+    if (canvasLoadAppliedRef.current || !vault) return
+    canvasLoadAppliedRef.current = true
+    const handoff = canvasLoadRef.current
+    if (!handoff || !handoff.draft || typeof handoff.draft !== 'object') return
+    const { canvas: rebuiltCanvas, overlays: rebuiltOverlays } = rebuildCanvasFromDraft(
+      vault,
+      handoff.draft,
+      handoff.canvas
+    )
+    const handoffTemplate =
+      typeof handoff.template === 'string' &&
+      QUICK_CRAFT_TEMPLATES.some((tpl) => tpl.id === handoff.template)
+        ? handoff.template
+        : null
+    const handoffImage = typeof handoff.image === 'string' ? handoff.image : ''
+    if (handoffImage && templateAllowsImage(handoffTemplate || template)) {
+      rebuiltCanvas.image = handoffImage
+    }
+    queueMicrotask(() => {
+      setBoard({ canvas: rebuiltCanvas, past: [], future: [], overlays: rebuiltOverlays })
+      if (handoffTemplate) setTemplate(handoffTemplate)
+      // Purification — the loaded unit's atomic resumeId + title become the
+      // ACTIVE file session (module store), so saving from /quick_craft or
+      // /create_resume updates the SAME unit across the handoffs.
+      if (handoff.resumeId) {
+        setActiveResume({ resumeId: handoff.resumeId, title: handoff.title || '' })
+      }
+      toast.success(
+        handoff.source === 'saved-resume'
+          ? 'Saved resume loaded onto the QuickCraft canvas — bubbles synced'
+          : 'Editor state returned to QuickCraft — manual edits preserved'
+      )
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vault])
 
   const undo = useCallback(() => {
     setBoard((state) => {
@@ -191,7 +289,25 @@ const QuickCraftWorkspace = () => {
   }, [canvas, commit])
 
   const removePlaced = (sectionKey, id) => {
-    commit({ ...canvas, [sectionKey]: (canvas[sectionKey] || []).filter((x) => x !== id) })
+    const next = { ...canvas, [sectionKey]: (canvas[sectionKey] || []).filter((x) => x !== id) }
+    // Purification — dropping a placed entry also drops its manual-edit
+    // overlay (re-adding the bubble restores the pristine vault content).
+    let nextOverlays = overlays
+    if (overlays.edits?.[sectionKey]?.[id]) {
+      const edits = { ...overlays.edits, [sectionKey]: { ...overlays.edits[sectionKey] } }
+      delete edits[sectionKey][id]
+      nextOverlays = { ...overlays, edits }
+    }
+    commit(next, nextOverlays)
+  }
+
+  // Purification — remove an editor-added (non-vault) overlay entry.
+  const removeAdded = (sectionKey, index) => {
+    const remaining = (overlays.added?.[sectionKey] || []).filter((_, i) => i !== index)
+    const added = { ...overlays.added }
+    if (remaining.length) added[sectionKey] = remaining
+    else delete added[sectionKey]
+    commit(canvas, { ...overlays, added })
   }
 
   const movePlaced = (sectionKey, id, direction) => {
@@ -290,7 +406,9 @@ const QuickCraftWorkspace = () => {
   const clearCanvas = () => {
     // Guardrail: locked while Garud AI is processing a JD.
     if (garudProcessing) return
-    commit(emptyCanvas())
+    // Purification — a full clear also wipes the manual-edit overlays (the
+    // vault itself is never touched; Ctrl+Z restores both via the board).
+    commit(emptyCanvas(), emptyOverlays())
     toast.info('Canvas cleared — Ctrl+Z to undo')
   }
 
@@ -335,12 +453,21 @@ const QuickCraftWorkspace = () => {
     })
     if (!result.isConfirmed) return
     try {
+      // Purification — the canvas id map (per-section vault ids, image
+      // EXCLUDED — it rides the dedicated `image` key) travels with the
+      // handoff so the editor's "← Back to QuickCraft" can restore the exact
+      // placement + section order 1:1. The editor ignores unknown keys.
+      const canvasIdMap = {}
+      for (const section of QUICK_CRAFT_SECTIONS) {
+        canvasIdMap[section.key] = canvas[section.key] || []
+      }
       sessionStorage.setItem(
         QUICKCRAFT_RESUME_STORAGE_KEY,
         JSON.stringify({
           draft,
           template,
           image: canvas.image && templateAllowsImage(template) ? canvas.image : '',
+          canvas: canvasIdMap,
         }),
       )
       sessionStorage.setItem(QUICKCRAFT_HANDOFF_STORAGE_KEY, '1')
@@ -440,7 +567,10 @@ const QuickCraftWorkspace = () => {
             template={template}
             highlightMissing={highlightMissing}
             garudProcessing={garudProcessing}
+            garudWait={garudWait}
             onGarud={openGarudModal}
+            onKeepWaiting={handleKeepWaiting}
+            onCancelGarud={handleCancelGarud}
             onToggleBubble={toggleBubble}
             onImageFile={handleImageFile}
             onRemoveImage={removeImage}
@@ -459,6 +589,7 @@ const QuickCraftWorkspace = () => {
             draft={draft}
             allById={allById}
             template={template}
+            overlays={overlays}
             pageCount={pageCount}
             sheetWrapRef={sheetWrapRef}
             canUndo={canUndo}
@@ -469,10 +600,12 @@ const QuickCraftWorkspace = () => {
             onClear={clearCanvas}
             onProceed={handleProceed}
             onSaveResume={handleSaveResume}
+            onSaveAsResume={handleSaveAsResume}
             savingResume={savingResume}
             garudBusy={garudProcessing}
             onGarud={openGarudModal}
             onRemovePlaced={removePlaced}
+            onRemoveAdded={removeAdded}
             onMovePlaced={movePlaced}
           />
         </main>
@@ -485,7 +618,9 @@ const QuickCraftWorkspace = () => {
         vault={vault}
         currentCanvasIds={currentCanvasIds(canvas)}
         onApply={applyGarudSelection}
-        onProcessingChange={setGarudProcessing}
+        onProcessingChange={handleGarudProcessing}
+        onWaitState={handleGarudWait}
+        controlsRef={garudControlsRef}
         savedJDs={savedJDs}
         initialJD={initialJD}
       />

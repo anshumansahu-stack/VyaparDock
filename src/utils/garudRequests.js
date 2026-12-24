@@ -39,3 +39,121 @@ export const endGarudRequest = () => {
 // True while ANY registered Garud AI request is in flight.
 export const useGarudRequestsActive = () =>
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot) > 0
+
+// ---------------------------------------------------------------------------
+// Purification — ADAPTIVE JD-processing wait state (high-latency networks).
+//
+// The old hard 35s AbortController cutoff prematurely aborted valid Garud AI
+// processing on shared/hostel networks (the backend now auto-retries with
+// progressive 20s -> 35s -> 45s timeouts — up to ~105s of legitimate work).
+// startJdProcessingRequest replaces it: the request runs WITHOUT a hard cutoff
+// by default while an `onWait` ticker drives a live elapsed-seconds counter in
+// the loader UI; after JD_SLOW_NETWORK_AFTER_MS (20s) the UI flips to the
+// "Slow network detected" state and reveals Keep Waiting / Cancel controls.
+//   • Keep Waiting → removes the generous safety backstop entirely — the
+//     request may run until it completes or the user cancels.
+//   • Cancel → user-initiated abort (JdProcessingCancelledError).
+//   • No interaction → a 150s safety backstop aborts a genuinely dead request
+//     (JdProcessingTimeoutError) so the UI can never hang forever.
+// ---------------------------------------------------------------------------
+
+export const JD_SLOW_NETWORK_AFTER_MS = 20000
+export const JD_PROCESSING_SAFETY_TIMEOUT_MS = 150000
+
+// Typed errors so call sites can distinguish a provider stall / user cancel
+// from a genuine upstream failure (and surface the right guidance).
+export class JdProcessingTimeoutError extends Error {
+  constructor() {
+    super(
+      'The AI provider took too long to respond — your JD is safe. Please retry the analysis.'
+    )
+    this.name = 'JdProcessingTimeoutError'
+    this.isJdTimeout = true
+  }
+}
+
+export class JdProcessingCancelledError extends Error {
+  constructor() {
+    super('Request cancelled.')
+    this.name = 'JdProcessingCancelledError'
+    this.isJdCancelled = true
+  }
+}
+
+// Starts a JD-processing fetch with the adaptive wait contract. Returns
+// { promise, cancel, keepWaiting }: `promise` rejects with the typed errors
+// above; `cancel()` aborts user-side; `keepWaiting()` dismisses the slow-
+// network warning AND the safety backstop. The 1s ticker is ALWAYS cleared
+// (finally). `onWait({ elapsed, slow, keepWaiting })` fires every second.
+export const startJdProcessingRequest = (url, options = {}, { onWait } = {}) => {
+  const controller = new AbortController()
+  const startedAt = Date.now()
+  let keepWaiting = false
+  let cancelled = false
+  let safetyAborted = false
+  const notify = () => {
+    if (!onWait) return
+    const elapsed = Math.max(0, Math.floor((Date.now() - startedAt) / 1000))
+    onWait({
+      elapsed,
+      slow: !keepWaiting && Date.now() - startedAt >= JD_SLOW_NETWORK_AFTER_MS,
+      keepWaiting,
+    })
+  }
+  const ticker = setInterval(() => {
+    const elapsedMs = Date.now() - startedAt
+    notify()
+    if (!keepWaiting && !cancelled && elapsedMs >= JD_PROCESSING_SAFETY_TIMEOUT_MS) {
+      safetyAborted = true
+      controller.abort()
+    }
+  }, 1000)
+  const promise = fetch(url, { ...options, signal: controller.signal })
+    .catch((error) => {
+      if (cancelled) throw new JdProcessingCancelledError()
+      if (safetyAborted || error?.name === 'AbortError') throw new JdProcessingTimeoutError()
+      throw error
+    })
+    .finally(() => clearInterval(ticker))
+  return {
+    promise,
+    cancel: () => {
+      cancelled = true
+      controller.abort()
+    },
+    keepWaiting: () => {
+      keepWaiting = true
+      notify()
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Purification — gateway-error sanitization (zero dead-end task).
+//
+// Upstream AI gateways (and the proxies in front of them) sometimes answer
+// with raw HTML error pages ("502 Bad Gateway", nginx/cloudflare boilerplate)
+// instead of the backend's clean JSON {detail}. Those strings must NEVER leak
+// into user-facing toasts / SweetAlerts / error banners. sanitizeUpstreamDetail
+// keeps a clean backend detail (the friendly "AI gateway temporarily
+// overloaded on this network." 503 included), replaces anything HTML-ish or
+// gateway-boilerplate with a calm fallback message, and caps the length so
+// the cascade attempt-history strings stay readable.
+// ---------------------------------------------------------------------------
+const GATEWAY_HTML_RE =
+  /<\/?(?:html|body|head|div|span|p|br|title|h[1-6]|table|script|style|center|noscript)\b/i
+const GATEWAY_BOILERPLATE_RE =
+  /(?:bad gateway|gateway time-?out|service (?:unavailable|temporarily unavailable)|cloudflare|nginx|error code \d{3}|<!doctype)/i
+const SANITIZED_DETAIL_MAX_CHARS = 600
+
+export const sanitizeUpstreamDetail = (
+  detail,
+  fallback = 'The AI gateway was slow or overloaded — please retry in a few seconds.'
+) => {
+  const text = typeof detail === 'string' ? detail.trim() : ''
+  if (!text) return fallback
+  if (GATEWAY_HTML_RE.test(text) || GATEWAY_BOILERPLATE_RE.test(text)) return fallback
+  return text.length > SANITIZED_DETAIL_MAX_CHARS
+    ? `${text.slice(0, SANITIZED_DETAIL_MAX_CHARS - 3).trimEnd()}...`
+    : text
+}

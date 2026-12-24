@@ -483,9 +483,17 @@
   font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
 }
 
-.papertoprint[data-template="modern"],
-.papertoprint[data-template="minimal"] {
+.papertoprint[data-template="modern"] {
   font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Purification — Executive Minimal now speaks with a DISTINCT typography
+   pair: IBM Plex Sans body (dates, bullets, blocks) under Lora 600/700
+   headings. Top-level rules (not inside @media screen), so the 194mm A4
+   @media print vector export inherits them identically. Classic Serif +
+   Modern Teal are untouched. */
+.papertoprint[data-template="minimal"] {
+  font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 .papertoprint[data-template="classic"] :is(.font-\[Lora\], .font-\[Ibarra_Real_Nova\]) {
@@ -497,5 +505,11 @@
 }
 
 .papertoprint[data-template="minimal"] :is(.font-\[Lora\], .font-\[Ibarra_Real_Nova\], .font-\[EB_Garamond\]) {
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Purification — Executive Minimal heading voice: Lora 600/700 for the Name (Header.jsx) and the section headings (TitleField.jsx). The .exec-minimal-heading marker outranks the baked-in single-class font utilities (and the legacy-class remap above) by specificity + source order; weights come from the components (font-semibold 600 headings, font-bold 700 name). */
+.papertoprint[data-template="minimal"] .exec-minimal-heading,
+.papertoprint[data-template="minimal"] .exec-minimal-heading * {
+  font-family: 'Lora', Georgia, 'Times New Roman', serif;
 }

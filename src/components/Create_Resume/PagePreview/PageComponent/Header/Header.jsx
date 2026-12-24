@@ -52,13 +52,20 @@ const Header = () => {
     // the centered classic template has no image slot (QuickCraft disables the
     // bubble there and the handoff omits the image). Backward compatible: no
     // imageUrl in liveData (every v1 consumer) → nothing renders.
+    // Purification (Task 4) — the image is NO LONGER absolutely positioned:
+    // it rides as a `shrink-0` flex sibling of the `min-w-0 flex-1` left text
+    // column, so long contact/email/link lines wrap INSIDE the column before
+    // ever reaching the image — in the screen preview AND the @media print
+    // PDF export (flex rows paginate identically in both).
     const imageUrl = clean(liveData.imageUrl)
     const headerImage = imageUrl && (isModern || isMinimal) ? (
-        <img
-            src={imageUrl}
-            alt=''
-            className='absolute right-0 top-0 h-[8.5cqw] w-[8.5cqw] rounded-md border border-slate-200 object-cover print:border-slate-300'
-        />
+        <div className='shrink-0'>
+            <img
+                src={imageUrl}
+                alt=''
+                className='h-[8.5cqw] w-[8.5cqw] rounded-md border border-slate-200 object-cover print:border-slate-300'
+            />
+        </div>
     ) : null
 
     const contactRow = contactNodes.length === 0 ? null : (
@@ -96,35 +103,47 @@ const Header = () => {
     }
 
     // ---- modern: left-aligned Inter name inside a teal accent block ----
+    // Purification (Task 4) — the top block is a flex row: left text column
+    // (`flex-1 min-w-0`: name block + contact row) + `shrink-0` image.
     if (isModern) {
         return (
-            <div className={`relative w-full flex flex-col items-start text-left break-inside-avoid ${SANS} border-b border-slate-200 pb-[1cqw] mb-[0.9cqw]`}>
-                {headerImage}
-                <div className='border-l-4 border-teal-600 pl-[1.5cqw]'>
-                    {fullName && (
-                        <div className='font-extrabold uppercase tracking-tight text-[3cqw] leading-tight text-slate-900 print:text-slate-900'>{fullName}</div>
-                    )}
-                    {roleOrg && (
-                        <div className='mt-[0.2cqw] text-[1.7cqw] font-medium text-slate-600 print:text-slate-700'>{roleOrg}</div>
-                    )}
+            <div className={`w-full flex flex-col items-start text-left break-inside-avoid ${SANS} border-b border-slate-200 pb-[1cqw] mb-[0.9cqw]`}>
+                <div className='flex w-full items-start justify-between gap-4'>
+                    <div className='min-w-0 flex-1'>
+                        <div className='border-l-4 border-teal-600 pl-[1.5cqw]'>
+                            {fullName && (
+                                <div className='font-extrabold uppercase tracking-tight text-[3cqw] leading-tight text-slate-900 print:text-slate-900'>{fullName}</div>
+                            )}
+                            {roleOrg && (
+                                <div className='mt-[0.2cqw] text-[1.7cqw] font-medium text-slate-600 print:text-slate-700'>{roleOrg}</div>
+                            )}
+                        </div>
+                        {contactRow && <div className='mt-[0.9cqw] w-full'>{contactRow}</div>}
+                    </div>
+                    {headerImage}
                 </div>
-                {contactRow && <div className='mt-[0.9cqw] w-full'>{contactRow}</div>}
             </div>
         )
     }
 
-    // ---- minimal: editorial serif name + tracked role subtitle + thin rule ----
+    // ---- minimal: editorial Lora name + tracked role subtitle + thin rule ----
+    // Purification — Task 3: the Name renders in Lora 700 via the
+    // exec-minimal-heading marker (index.css scopes Lora to minimal headings;
+    // the root drops the Inter utility so body/contact text inherits the
+    // template's IBM Plex Sans). Task 4: same flex-row structure as modern.
     return (
-        <div className={`relative w-full flex flex-col items-start text-left break-inside-avoid pt-[1.6cqw] ${SANS}`}>
+        <div className='w-full flex items-start justify-between gap-4 break-inside-avoid pt-[1.6cqw]'>
+            <div className='min-w-0 flex-1'>
+                {fullName && (
+                    <div className='exec-minimal-heading font-bold uppercase tracking-[0.06em] text-[3cqw] leading-tight text-slate-900 print:text-black'>{fullName}</div>
+                )}
+                {role && (
+                    <div className='mt-[0.5cqw] text-[1.3cqw] font-semibold uppercase tracking-[0.16em] text-slate-500 print:text-slate-600'>{role}</div>
+                )}
+                <div className='mt-[1cqw] w-full border-b border-slate-300' />
+                {contactRow && <div className='mt-[0.8cqw] w-full'>{contactRow}</div>}
+            </div>
             {headerImage}
-            {fullName && (
-                <div className={`${SERIF} font-normal uppercase tracking-[0.06em] text-[3cqw] leading-tight text-slate-900 print:text-black`}>{fullName}</div>
-            )}
-            {role && (
-                <div className='mt-[0.5cqw] text-[1.3cqw] font-semibold uppercase tracking-[0.16em] text-slate-500 print:text-slate-600'>{role}</div>
-            )}
-            <div className='mt-[1cqw] w-full border-b border-slate-300' />
-            {contactRow && <div className='mt-[0.8cqw] w-full'>{contactRow}</div>}
         </div>
     )
 }

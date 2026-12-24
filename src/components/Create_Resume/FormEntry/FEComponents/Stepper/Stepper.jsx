@@ -10,7 +10,7 @@ import ClearButton from './Buttons/ClearButton'
 import ClearCurrentButton from './Buttons/ClearCurrentButton'
 import EditData from './Buttons/EditData'
 import PrintPDF from './Buttons/PrintPDF'
-import SaveToVaultButton from '../SaveToVaultButton'
+import SaveToVaultButton, { SaveAsToVaultButton } from '../SaveToVaultButton'
 
 const Stepper = () => {
   const navigate = useNavigate()
@@ -278,10 +278,14 @@ const Stepper = () => {
       {isLastStep && (
         <PrintPDF onClick={downloadResume} />
       )}
-      {/* FINAL v2 — "Save to Vault (Max 10)" sits right next to the PDF
+      {/* Purification — "💾 Save Resume" (atomic in-place save / name a new
+          file) + "⧉ Save As" (independent copy) sit right next to the PDF
           download on the builder's final step. */}
       {isLastStep && (
-        <SaveToVaultButton />
+        <>
+          <SaveToVaultButton />
+          <SaveAsToVaultButton />
+        </>
       )}
 
     </div>

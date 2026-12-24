@@ -22,6 +22,7 @@ import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
 import { QUICKCRAFT_AUTOSELECT_ENDPOINT, VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
+import { sanitizeUpstreamDetail, startJdProcessingRequest } from '../../utils/garudRequests'
 
 const formatWhen = (value) => {
   const date = new Date(value)
@@ -50,6 +51,8 @@ const GarudAutoSelectModal = ({
   currentCanvasIds,
   onApply,
   onProcessingChange,
+  onWaitState,
+  controlsRef,
   savedJDs = [],
   initialJD = '',
 }) => {
@@ -131,15 +134,40 @@ const GarudAutoSelectModal = ({
     onClose?.()
     setJobDescription('')
     try {
-      const response = await fetch(QUICKCRAFT_AUTOSELECT_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ jobDescription: jd, currentCanvasIds, vault }),
-      })
+      // Purification (Task 3) — ADAPTIVE wait: no hard 35s cutoff. The request
+      // runs while the workspace's Garud card shows a live elapsed timer and,
+      // past 20s, "Slow network detected" + Keep Waiting / Cancel controls
+      // (the modal is already closed — the in-flight state lives there).
+      // A generous 150s safety backstop still aborts a genuinely dead request.
+      const { promise, cancel, keepWaiting } = startJdProcessingRequest(
+        QUICKCRAFT_AUTOSELECT_ENDPOINT,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ jobDescription: jd, currentCanvasIds, vault }),
+        },
+        { onWait: onWaitState }
+      )
+      if (controlsRef) controlsRef.current = { cancel, keepWaiting }
+      const response = await promise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        throw new Error(data?.detail || `Auto-select failed (HTTP ${response.status})`)
+        // Purification — raw gateway/HTML error strings must NEVER leak into
+        // the user-facing toast; only clean backend details pass through.
+        throw new Error(
+          sanitizeUpstreamDetail(
+            data?.detail,
+            `Auto-select failed (HTTP ${response.status})`
+          )
+        )
+      }
+      // Purification — zero dead-end guarantee: when EVERY upstream AI
+      // gateway failed (502/timeout/empty after the backend's full provider
+      // cascade), the deterministic local matcher still selected the Vault —
+      // surface a subtle info toast and render the items normally.
+      if (data?.fallbackUsed === true) {
+        toast.info('Garud gateway was slow — matched your Vault using fast local mode')
       }
       // Hand the validated selection to the canvas (ONE undoable step). The
       // workspace's tiny "Garud auto-picked matching vault items" confirmation
@@ -151,10 +179,16 @@ const GarudAutoSelectModal = ({
       warnings.forEach((warning) => toast.warn(`⚠️ ${warning}`))
       if (source === 'new') promptSaveNewJD(jd)
     } catch (fetchError) {
-      // The modal is already closed — the failure rides the error toast.
-      toast.error(fetchError?.message || 'Garud auto-select failed')
+      // The modal is already closed — the outcome rides the workspace toasts.
+      if (fetchError?.isJdCancelled) {
+        toast.info('Garud auto-select cancelled')
+      } else {
+        toast.error(fetchError?.message || 'Garud auto-select failed')
+      }
       console.error('[QuickCraft] Garud auto-select failed:', fetchError)
     } finally {
+      if (controlsRef) controlsRef.current = null
+      onWaitState?.(null)
       onProcessingChange?.(false)
       setLoading(false)
     }

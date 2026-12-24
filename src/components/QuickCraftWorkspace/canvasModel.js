@@ -151,6 +151,9 @@ export const buildVaultBubbles = (vault) => {
       for (const item of vault?.[section.key] || []) {
         const bubble = buildBubble(section.key, item)
         if (bubble?.id) {
+          // Purification — fuzzy match key for draft -> canvas rebuilds
+          // (Vault "Load into QuickCraft" / editor "← Back to QuickCraft").
+          bubble.matchKey = entryMatchKey(section.key, item)
           list.push(bubble)
           allById[bubble.id] = bubble
         }
@@ -227,21 +230,39 @@ const PERSONAL_KEYS = [
 // Assemble the canonical 19-key create_resume draft from canvas + vault.
 // The optional single image rides at the ROOT of the draft (the personal
 // details section) and only on the two left-aligned templates.
-export const assembleDraft = (canvas, vault, templateId) => {
+//
+// Purification — optional `overlays` ({ edits, added, personal }) carry the
+// manual editor edits that survive a QuickCraft <-> Editor round trip:
+//   • edits[sectionKey][vaultId] REPLACES a placed vault entry's content
+//     (the bubble stays active — the entry is the same resume item, edited);
+//   • added[sectionKey] APPENDS entries created in the editor (never vault-
+//     backed — they ride the draft as-is);
+//   • personal OVERRIDES the 13 scalar personal keys.
+// overlays=null (every pre-Purification caller) keeps the exact legacy
+// behavior — the canonical create_resume contract is untouched.
+export const assembleDraft = (canvas, vault, templateId, overlays = null) => {
   const personal =
-    vault?.personalDetails && typeof vault.personalDetails === 'object'
-      ? vault.personalDetails
-      : {}
+    overlays?.personal && typeof overlays.personal === 'object'
+      ? overlays.personal
+      : vault?.personalDetails && typeof vault.personalDetails === 'object'
+        ? vault.personalDetails
+        : {}
   const draft = {}
   for (const key of PERSONAL_KEYS) draft[key] = text(personal[key])
   if (canvas?.image && templateAllowsImage(templateId)) draft.imageUrl = canvas.image
   for (const section of QUICK_CRAFT_SECTIONS) {
     if (section.key === 'personalDetails') continue
-    const items = canvas?.[section.key] || []
+    const items = []
+    for (const id of canvas?.[section.key] || []) {
+      const entry = findVaultItem(vault, id)
+      if (!entry) continue
+      const override = overlays?.edits?.[section.key]?.[id]
+      items.push(stripEntryExtensions(override || entry))
+    }
+    for (const extra of overlays?.added?.[section.key] || []) {
+      items.push(stripEntryExtensions(extra))
+    }
     draft[DRAFT_SECTION_KEYS[section.key]] = items
-      .map((id) => findVaultItem(vault, id))
-      .filter(Boolean)
-      .map(stripEntryExtensions)
   }
   return draft
 }
@@ -251,3 +272,200 @@ export const missingMinimumSections = (canvas) =>
   QUICK_CRAFT_SECTIONS
     .filter((section) => placedIdCount(canvas, section.key) < section.min)
     .map((section) => section.title)
+
+// ---------------------------------------------------------------------------
+// Purification — canonical draft -> canvas rebuild (two-way QuickCraft sync).
+//
+// The canvas stays 100% vault-id-based; a create_resume draft is mapped back
+// onto it two ways:
+//   1. EXACT positional ids from a previous-session canvas (the editor's
+//      "← Back to QuickCraft" return handoff — placement + section order
+//      restore 1:1);
+//   2. fuzzy key-field matching against the vault bubbles (Vault Resume
+//      Storage "Load into QuickCraft" — no canvas history available).
+// Draft entries that DIFFER from their matched vault entry (manual editor
+// edits, refined bullets) ride as overlays instead of touching the vault:
+// `edits` replaces a placed entry's content (its bubble stays ACTIVE),
+// `added` appends editor-created entries, `personal` overrides the scalars.
+// Manual edits therefore survive every QuickCraft <-> Editor round trip.
+// ---------------------------------------------------------------------------
+
+const SECTION_MATCH_KEYS = {
+  education: ['organisation', 'degree'],
+  experiences: ['jobtitle', 'employer'],
+  projects: ['projecttitle'],
+  technicalSkills: ['category'],
+  responsibilities: ['position', 'organisation'],
+  achievements: ['achtitle'],
+}
+
+const SECTION_CONTENT_KEYS = {
+  education: ['organisation', 'startDate', 'endDate', 'degree', 'studyboard', 'cgpa', 'isCurrent', 'edudescription'],
+  experiences: ['jobtitle', 'startDate', 'jobstate', 'employer', 'endDate', 'jobcity', 'jobdescription', 'isCurrent'],
+  projects: ['projecttitle', 'startDate', 'endDate', 'projectdescription', 'skillstack', 'isCurrent'],
+  technicalSkills: ['category', 'skillList'],
+  responsibilities: ['position', 'startDate', 'organisation', 'endDate', 'posdescription', 'isCurrent'],
+  achievements: ['achtitle', 'achdesc'],
+}
+
+// Fuzzy match key: the section's identity fields, lowercased (an edited
+// entry virtually always keeps its title/org fields, so edits still re-bind
+// to the same vault bubble).
+export const entryMatchKey = (sectionKey, item) =>
+  (SECTION_MATCH_KEYS[sectionKey] || [])
+    .map((key) => text(item?.[key]).toLowerCase())
+    .join('\u00a7')
+
+const normValue = (value) => {
+  if (Array.isArray(value)) return value.map((entry) => String(entry).trim()).join('|')
+  if (value === undefined || value === null) return ''
+  if (typeof value === 'boolean') return value
+  return String(value).trim()
+}
+
+// Content fingerprint ignoring review/volatile keys (aiStatus etc.) — equal
+// fingerprints mean the draft entry IS the vault entry (no manual edit).
+export const entryContentFingerprint = (sectionKey, item) =>
+  JSON.stringify((SECTION_CONTENT_KEYS[sectionKey] || []).map((key) => normValue(item?.[key])))
+
+// Human title of an overlay/placed entry (tray chips for non-bubble entries).
+export const entryDisplayTitle = (sectionKey, item) => {
+  const title = (SECTION_MATCH_KEYS[sectionKey] || [])
+    .map((key) => text(item?.[key]))
+    .filter(Boolean)
+    .join(' · ')
+  return title || 'Entry'
+}
+
+const samePersonalDetails = (vaultPersonal, draftPersonal) =>
+  PERSONAL_KEYS.every(
+    (key) => normValue(vaultPersonal?.[key]) === normValue(draftPersonal?.[key])
+  )
+
+export const emptyOverlays = () => ({ edits: {}, added: {}, personal: null })
+// Rebuild { canvas, overlays } from a canonical draft (+ optional previous-
+// session canvas id map). Caps are enforced (over-cap entries ride as
+// overlays); unmatched entries never fabricate bubbles — they simply ride
+// the draft through the overlay channel.
+export const rebuildCanvasFromDraft = (vault, draft, handoffCanvas = null) => {
+  const { bubblesBySection } = buildVaultBubbles(vault)
+  const canvas = emptyCanvas()
+  const overlays = emptyOverlays()
+  const source = draft && typeof draft === 'object' ? draft : {}
+
+  // Personal details — the sentinel bubble is placed when the vault has one
+  // and the draft carries any personal content; edited personal fields ride
+  // as a `personal` overlay (the vault object is never mutated).
+  const personalBubble = bubblesBySection.personalDetails?.[0]
+  const draftHasPersonal = PERSONAL_KEYS.some((key) => text(source[key]) !== '')
+  const vaultPersonal =
+    vault?.personalDetails && typeof vault.personalDetails === 'object'
+      ? vault.personalDetails
+      : null
+  if (draftHasPersonal) {
+    if (personalBubble) canvas.personalDetails = [PERSONAL_DETAILS_SENTINEL_ID]
+    if (vaultPersonal && !samePersonalDetails(vaultPersonal, source)) {
+      const personal = {}
+      for (const key of PERSONAL_KEYS) personal[key] = text(source[key])
+      overlays.personal = personal
+    }
+  }
+
+  for (const section of QUICK_CRAFT_SECTIONS) {
+    if (section.key === 'personalDetails') continue
+    const draftKey = DRAFT_SECTION_KEYS[section.key]
+    const draftEntries = Array.isArray(source[draftKey]) ? source[draftKey] : []
+    const bubbles = bubblesBySection[section.key] || []
+    const bubbleIds = new Set(bubbles.map((bubble) => bubble.id))
+    const sourceIds = Array.isArray(handoffCanvas?.[section.key])
+      ? handoffCanvas[section.key]
+      : []
+    const usedIds = new Set()
+    const placed = []
+    const addedList = []
+    draftEntries.forEach((draftEntry, draftIndex) => {
+      if (!draftEntry || typeof draftEntry !== 'object') return
+      if (placed.length >= section.max) {
+        addedList.push(draftEntry) // over-cap entries never touch the canvas
+        return
+      }
+      let id
+      const positionalId = sourceIds[draftIndex]
+      if (positionalId && bubbleIds.has(positionalId) && !usedIds.has(positionalId)) {
+        // EXACT entry-ID match (the editor-return handoff carries the
+        // previous-session canvas id map — placement restores 1:1).
+        id = positionalId
+      } else {
+        // Purification — normalized-content matching (Task 2): (1) the
+        // section's identity key fields; (2) a full normalized-content
+        // fingerprint fallback for entries whose identity fields were edited
+        // but whose content still matches a vault entry exactly; (3) entries
+        // with no identity fields NEVER fuzzy-match (avoids false bubbles).
+        const matchKey = entryMatchKey(section.key, draftEntry)
+        let match = matchKey
+          ? bubbles.find(
+              (bubble) => !usedIds.has(bubble.id) && bubble.matchKey === matchKey
+            )
+          : null
+        if (!match) {
+          const draftFingerprint = entryContentFingerprint(section.key, draftEntry)
+          match = bubbles.find((bubble) => {
+            if (usedIds.has(bubble.id)) return false
+            const candidate = findVaultItem(vault, bubble.id)
+            return (
+              candidate != null &&
+              entryContentFingerprint(section.key, candidate) === draftFingerprint
+            )
+          })
+        }
+        id = match ? match.id : null
+      }
+      if (!id) {
+        addedList.push(draftEntry)
+        return
+      }
+      usedIds.add(id)
+      placed.push(id)
+      // Manual-edit detection: the draft entry differs from the live vault
+      // entry -> keep the edited content as an overlay (bubble stays active).
+      const vaultEntry = findVaultItem(vault, id)
+      if (
+        vaultEntry &&
+        entryContentFingerprint(section.key, vaultEntry) !==
+          entryContentFingerprint(section.key, draftEntry)
+      ) {
+        if (!overlays.edits[section.key]) overlays.edits[section.key] = {}
+        overlays.edits[section.key][id] = draftEntry
+      }
+    })
+    canvas[section.key] = placed
+    if (addedList.length) overlays.added[section.key] = addedList
+  }
+  return { canvas, overlays }
+}
+
+// ---------------------------------------------------------------------------
+// Purification — atomic resume units store a `sectionOrder`: the ordered
+// canonical create_resume section keys the payload actually carries (personal
+// details first when populated). Derived deterministically from the draft —
+// never fabricated — so the unit's own schema documents its layout.
+// ---------------------------------------------------------------------------
+const DRAFT_SECTION_ORDER_KEYS = [
+  'education',
+  'experiences',
+  'projects',
+  'technicalskills',
+  'responsibilities',
+  'achievementsandcertifications',
+]
+
+export const deriveSectionOrder = (draft) => {
+  const data = draft && typeof draft === 'object' ? draft : {}
+  const order = []
+  if (PERSONAL_KEYS.some((key) => text(data[key]) !== '')) order.push('personalDetails')
+  for (const key of DRAFT_SECTION_ORDER_KEYS) {
+    const items = data[key]
+    if (Array.isArray(items) && items.length > 0) order.push(key)
+  }
+  return order
+}

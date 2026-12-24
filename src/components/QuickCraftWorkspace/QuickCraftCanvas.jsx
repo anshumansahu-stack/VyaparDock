@@ -11,12 +11,14 @@
 import { useMemo } from 'react'
 import { DataContext } from '../Create_Resume/DataContext'
 import Page from '../Create_Resume/PagePreview/PageComponent/Page'
+import ActiveResumeBadge from '../Vault/ActiveResumeBadge'
 import { allowClick } from '../../utils/clickGuard'
 import {
   PREVIEW_FORM_STEPS,
   QUICK_CRAFT_SECTIONS,
   QUICK_CRAFT_TEMPLATES,
   SECTION_BUBBLE_STYLES,
+  entryDisplayTitle,
 } from './canvasModel'
 
 const QuickCraftCanvas = ({
@@ -24,6 +26,7 @@ const QuickCraftCanvas = ({
   draft,
   allById,
   template,
+  overlays,
   pageCount,
   sheetWrapRef,
   canUndo,
@@ -34,10 +37,12 @@ const QuickCraftCanvas = ({
   onClear,
   onProceed,
   onSaveResume,
+  onSaveAsResume,
   savingResume,
   garudBusy,
   onGarud,
   onRemovePlaced,
+  onRemoveAdded,
   onMovePlaced,
 }) => {
   // The preview context mirrors the builder's DataContext contract: Page reads
@@ -72,47 +77,61 @@ const QuickCraftCanvas = ({
 
   return (
     <div className='flex flex-col'>
-      {/* ---- Toolbar (sticky on desktop — the whole column scrolls) ---- */}
-      <div className='flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/95 px-3 py-2 backdrop-blur-md lg:sticky lg:top-0 lg:z-20'>
-        <span
-          className={
-            'rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ' +
-            (overflow
-              ? pageCount >= 3
-                ? 'border-rose-400/50 bg-rose-500/15 text-rose-200'
-                : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-              : 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200')
-          }
-          title={overflow ? 'The rendered A4 content exceeds one page' : 'Everything fits on one A4 page'}
-        >
-          {overflow ? `⚠ Overflow: ${pageCount} Pages` : 'Page 1 of 1'}
-        </span>
-
-        <div
-          className='flex items-center gap-1 rounded-full border border-white/10 bg-slate-900/60 px-1.5 py-1'
-          role='group'
-          aria-label='Resume template selector'
-        >
-          {QUICK_CRAFT_TEMPLATES.map((tpl) => (
-            <button
-              key={tpl.id}
-              type='button'
-              aria-pressed={template === tpl.id}
-              onClick={() => onTemplateChange(tpl.id)}
+      {/* ---- Toolbar (sticky on desktop — the whole column scrolls) ----
+           Purification — formal TWO-ROW layout: the single overflowing row is
+           gone. Row 1 = status badge (left) + template switcher (right), zero
+           truncation. Row 2 = canvas controls (left group: Undo · Redo ·
+           full-label Garud AI · Clear Canvas · Save Resume) + the right-
+           aligned primary "Proceed to Editor →" CTA. ---- */}
+      <div className='rounded-2xl border border-white/10 bg-slate-900/95 px-3 py-2 backdrop-blur-md lg:sticky lg:top-0 lg:z-20'>
+        {/* Row 1 — status & template selection */}
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
+            <span
               className={
-                'cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition-all duration-200 ' +
-                (template === tpl.id
-                  ? 'bg-teal-500/25 text-teal-100 ring-1 ring-teal-400/50'
-                  : 'text-white/55 hover:bg-white/10 hover:text-white')
+                'shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ' +
+                (overflow
+                  ? pageCount >= 3
+                    ? 'border-rose-400/50 bg-rose-500/15 text-rose-200'
+                    : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                  : 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200')
               }
+              title={overflow ? 'The rendered A4 content exceeds one page' : 'Everything fits on one A4 page'}
             >
-              {tpl.label}
-            </button>
-          ))}
+              {overflow ? `⚠ Overflow: ${pageCount} Pages` : 'Page 1 of 1'}
+            </span>
+            {/* Purification — the active saved-resume "file" badge: filename
+                (title) + atomic resumeId session indicator + inline rename.
+                Renders NOTHING when no saved resume is open. */}
+            <ActiveResumeBadge />
+          </div>
+
+          <div
+            className='flex flex-wrap items-center justify-end gap-1 rounded-full border border-white/10 bg-slate-900/60 px-1.5 py-1'
+            role='group'
+            aria-label='Resume template selector'
+          >
+            {QUICK_CRAFT_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type='button'
+                aria-pressed={template === tpl.id}
+                onClick={() => onTemplateChange(tpl.id)}
+                className={
+                  'cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition-all duration-200 ' +
+                  (template === tpl.id
+                    ? 'bg-teal-500/25 text-teal-100 ring-1 ring-teal-400/50'
+                    : 'text-white/55 hover:bg-white/10 hover:text-white')
+                }
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <span className='flex-1' />
-
+        {/* Row 2 — canvas controls & primary handoff */}
+        <div className='mt-2 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2'>
         <button
           type='button'
           onClick={onUndo}
@@ -143,7 +162,7 @@ const QuickCraftCanvas = ({
           aria-disabled={garudBusy ? 'true' : undefined}
           title={garudBusy ? 'Wait for Garud AI to finish processing' : undefined}
           className={
-            'rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/35 ' +
+            'whitespace-nowrap rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/35 ' +
             (garudBusy ? `cursor-pointer ${lockedClasses}` : 'cursor-pointer')
           }
         >
@@ -206,6 +225,27 @@ const QuickCraftCanvas = ({
             '💾 Save Resume'
           )}
         </button>
+        {/* Purification — SAVE AS: prompts for a NEW filename and POSTs a
+            brand-new independent resumeId copy; the active session switches
+            to the copy (the original file is never mutated). */}
+        <button
+          type='button'
+          onClick={() => {
+            if (!allowClick('qc-save-as')) return
+            if (garudLocked || savingResume) return
+            onSaveAsResume()
+          }}
+          aria-disabled={garudLocked || savingResume ? 'true' : undefined}
+          title='Save a brand-new independent copy (new filename + new resumeId)'
+          className={
+            'whitespace-nowrap rounded-full border border-purple-300/35 bg-purple-500/10 px-3 py-1.5 text-[11px] font-bold text-purple-200/90 transition-all duration-200 hover:-translate-y-0.5 hover:bg-purple-500/25 hover:text-purple-100 ' +
+            (garudLocked || savingResume
+              ? `cursor-pointer ${lockedClasses} hover:bg-purple-500/10`
+              : 'cursor-pointer')
+          }
+        >
+          ⧉ Save As
+        </button>
         <button
           type='button'
           onClick={() => {
@@ -216,12 +256,13 @@ const QuickCraftCanvas = ({
           aria-disabled={garudLocked ? 'true' : undefined}
           title={garudLocked ? 'Wait for Garud AI to finish processing' : undefined}
           className={
-            'rounded-full border border-indigo-300/50 bg-indigo-500/25 px-4 py-1.5 font-[Braah_One] text-[11px] text-indigo-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-500/40 ' +
+            'ml-auto whitespace-nowrap rounded-full border border-indigo-300/50 bg-indigo-500/25 px-4 py-1.5 font-[Braah_One] text-[11px] text-indigo-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-500/40 ' +
             (garudLocked ? `cursor-pointer ${lockedClasses}` : 'cursor-pointer')
           }
         >
           Proceed to Editor →
         </button>
+        </div>
       </div>
 
       {/* ---- Live A4 canvas — FINAL v2.1: FULL unclipped height. The sheet
@@ -255,13 +296,20 @@ const QuickCraftCanvas = ({
         <span className='text-[10px] font-bold uppercase tracking-[0.18em] text-white/45'>
           Section order — reorder / remove
         </span>
-        {canvasIsEmpty ? (
+        {canvasIsEmpty && !(overlays?.added && Object.keys(overlays.added).length > 0) ? (
           <p className='text-[11px] text-white/35'>
             Nothing placed yet — every tapped bubble appears here for reordering or removal.
           </p>
         ) : (
-          QUICK_CRAFT_SECTIONS.filter((section) => (canvas[section.key] || []).length > 0).map((section) => {
+          QUICK_CRAFT_SECTIONS.filter(
+            (section) =>
+              (canvas[section.key] || []).length > 0 ||
+              (overlays?.added?.[section.key] || []).length > 0
+          ).map((section) => {
             const placed = canvas[section.key] || []
+            // Purification — editor-added (non-vault) overlay entries ride
+            // the tray as dashed remove-only chips after the placed bubbles.
+            const added = overlays?.added?.[section.key] || []
             return (
               <div key={section.key} className='flex flex-wrap items-center gap-1.5'>
                 <span className='w-40 shrink-0 text-[10px] font-bold uppercase tracking-wider text-white/50'>
@@ -269,6 +317,12 @@ const QuickCraftCanvas = ({
                 </span>
                 {placed.map((id, index) => {
                   const bubble = allById[id]
+                  // Purification — a manual-edit overlay replaces the chip's
+                  // display title (the bubble itself stays active).
+                  const override = overlays?.edits?.[section.key]?.[id]
+                  const chipTitle = override
+                    ? entryDisplayTitle(section.key, override)
+                    : bubble?.title || 'Entry'
                   return (
                     <span
                       key={id}
@@ -276,8 +330,9 @@ const QuickCraftCanvas = ({
                         'inline-flex items-center gap-1 rounded-full border bg-gradient-to-br px-2 py-1 text-[11px] font-semibold text-white ' +
                         SECTION_BUBBLE_STYLES[section.key]
                       }
+                      title={override ? 'Manually edited in the builder — edits preserved' : undefined}
                     >
-                      <span className='max-w-[16rem] truncate'>{bubble?.title || 'Entry'}</span>
+                      <span className='max-w-[16rem] truncate'>{chipTitle}</span>
                       <button
                         type='button'
                         aria-label='Move earlier'
@@ -307,6 +362,27 @@ const QuickCraftCanvas = ({
                     </span>
                   )
                 })}
+                  {/* Purification — editor-added (non-vault) overlay entries:
+                      dashed remove-only chips (no reorder arrows). */}
+                  {added.map((entry, index) => (
+                    <span
+                      key={`added-${section.key}-${index}`}
+                      className='inline-flex items-center gap-1 rounded-full border border-dashed border-white/30 bg-white/5 px-2 py-1 text-[11px] font-semibold text-white/85'
+                      title='Added in the builder (not vault-backed) — edits preserved'
+                    >
+                      <span className='max-w-[16rem] truncate'>
+                        {entryDisplayTitle(section.key, entry)}
+                      </span>
+                      <button
+                        type='button'
+                        aria-label='Remove added entry'
+                        onClick={() => onRemoveAdded(section.key, index)}
+                        className='cursor-pointer px-0.5 text-rose-200/80 transition-colors hover:text-rose-100'
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
               </div>
             )
           })

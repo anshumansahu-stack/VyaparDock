@@ -8,7 +8,7 @@
 // rendered ONLY for Create Resume flow arrivals (mode=create / the
 // fromCreateResume router state); direct /vault visits show strictly the
 // stored grid (+ an informative empty state when 0 resumes are saved).
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DataContext } from '../Create_Resume/DataContext'
 import Page from '../Create_Resume/PagePreview/PageComponent/Page'
@@ -32,7 +32,21 @@ const formatWhen = (value) => {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
 }
 
-const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad }) => {
+const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad, onLoadQuickCraft, onRename }) => {
+  // Purification — the atomic unit's filename is `title` (legacy items fall
+  // back to `label`); inline rename (✎) PATCHes the title in place.
+  const displayTitle = resume.title || resume.label || 'Untitled resume'
+  const [renaming, setRenaming] = useState(false)
+  const [draftTitle, setDraftTitle] = useState('')
+  const startRename = () => {
+    setDraftTitle(displayTitle === 'Untitled resume' ? '' : displayTitle)
+    setRenaming(true)
+  }
+  const submitRename = () => {
+    setRenaming(false)
+    const next = draftTitle.trim()
+    if (next && next !== displayTitle) onRename?.(resume, next)
+  }
   // The preview context mirrors the builder's DataContext contract (the
   // QuickCraft canvas pattern): currentIndex -1 ⇒ purely data-driven rendering.
   const previewContext = useMemo(
@@ -62,14 +76,17 @@ const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad }) => {
         </div>
         {/* Hover overlay — the ONLY pointer-interactive layer of the card */}
         <div className='absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/80 p-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100'>
-          <p className='line-clamp-2 text-center text-xs font-bold text-white' title={resume.label}>
-            {resume.label || 'Untitled resume'}
+          <p className='line-clamp-2 text-center text-xs font-bold text-white' title={displayTitle}>
+            {displayTitle}
           </p>
           <span className='rounded-full border border-indigo-300/50 bg-indigo-500/25 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-indigo-100'>
             {TEMPLATE_LABELS[resume.template] || resume.template || 'classic'}
           </span>
           <span className='text-[10px] text-white/50'>{formatWhen(resume.updatedAt)}</span>
-          <div className='mt-1 flex items-center gap-2'>
+          {/* Purification — DUAL load actions: the canonical JSON snapshot
+              opens in either builder (the QuickCraft load marks the matching
+              vault bubbles active and preserves any manual edits). */}
+          <div className='mt-1 flex flex-col items-stretch gap-1.5'>
             <button
               type='button'
               onClick={() => onLoad(resume)}
@@ -79,21 +96,54 @@ const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad }) => {
             </button>
             <button
               type='button'
+              onClick={() => onLoadQuickCraft(resume)}
+              className='cursor-pointer rounded-full border border-indigo-300/50 bg-indigo-500/25 px-3 py-1.5 text-[11px] font-bold text-indigo-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-500/40'
+            >
+              Load into QuickCraft →
+            </button>
+            <button
+              type='button'
               onClick={() => onDelete(resume.id)}
               disabled={deleting}
               aria-label={`Delete saved resume ${resume.label || ''}`}
               title='Delete this saved resume'
-              className='cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/20 px-2 py-1.5 text-[11px] font-bold text-rose-200 transition-all duration-200 hover:bg-rose-500/35 disabled:opacity-50'
+              className='cursor-pointer self-center rounded-full border border-rose-400/50 bg-rose-500/20 px-2 py-1 text-[11px] font-bold text-rose-200 transition-all duration-200 hover:bg-rose-500/35 disabled:opacity-50'
             >
-              {deleting ? '…' : '🗑'}
+              {deleting ? '…' : '🗑 Delete'}
             </button>
           </div>
         </div>
       </div>
       <div className='flex items-center justify-between gap-2 px-3 py-2'>
-        <span className='truncate text-xs font-bold text-white/85' title={resume.label}>
-          {resume.label || 'Untitled resume'}
-        </span>
+        {renaming ? (
+          <input
+            autoFocus
+            value={draftTitle}
+            onChange={(event) => setDraftTitle(event.target.value)}
+            onBlur={submitRename}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                submitRename()
+              } else if (event.key === 'Escape') {
+                event.preventDefault()
+                setRenaming(false)
+              }
+            }}
+            aria-label='Rename this saved resume'
+            placeholder='Filename…'
+            className='min-w-0 flex-1 rounded border border-white/20 bg-slate-900/70 px-1.5 py-0.5 text-xs font-bold text-white outline-none'
+          />
+        ) : (
+          <button
+            type='button'
+            onClick={startRename}
+            title={`Rename "${displayTitle}"`}
+            className='group/rename min-w-0 flex-1 cursor-pointer truncate text-left text-xs font-bold text-white/85 transition-colors hover:text-white'
+          >
+            {displayTitle} <span aria-hidden='true' className='text-white/40 group-hover/rename:text-white/70'>✎</span>
+          </button>
+        )}
         <span className='shrink-0 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/55'>
           {TEMPLATE_LABELS[resume.template] || resume.template || 'classic'}
         </span>
@@ -102,7 +152,7 @@ const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad }) => {
   )
 }
 
-const ResumeStorageTab = ({ resumes, showCreateBlank, onDelete, onLoad, deletingId }) => {
+const ResumeStorageTab = ({ resumes, showCreateBlank, onDelete, onLoad, onLoadQuickCraft, onRename, deletingId }) => {
   const navigate = useNavigate()
   const list = Array.isArray(resumes) ? resumes : []
   return (
@@ -162,6 +212,8 @@ const ResumeStorageTab = ({ resumes, showCreateBlank, onDelete, onLoad, deleting
               deleting={deletingId === resume.id}
               onDelete={onDelete}
               onLoad={onLoad}
+              onLoadQuickCraft={onLoadQuickCraft}
+              onRename={onRename}
             />
           ))}
         </div>

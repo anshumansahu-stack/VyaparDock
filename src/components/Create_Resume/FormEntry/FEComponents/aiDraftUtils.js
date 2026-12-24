@@ -348,6 +348,15 @@ export const KARMAN_HANDOFF_STORAGE_KEY = 'vyapardock_karman_handoff'
 export const QUICKCRAFT_HANDOFF_STORAGE_KEY = 'vyapardock_quickcraft_handoff'
 export const QUICKCRAFT_RESUME_STORAGE_KEY = 'vyapardock_quickcraft_resume'
 
+// Purification — the TWO-WAY QuickCraft <-> Editor canvas-load channel now
+// rides ROUTER STATE directly (navigate('/quick_craft', { state: {
+// loadResume } }) — Vault "Load into QuickCraft →" / the editor's
+// "← Back to QuickCraft"). The former sessionStorage keys
+// (vyapardock_quickcraft_canvas_load[_payload]) are REMOVED: saved-resume
+// state must never depend on browser storage (the "browser storage is not
+// accessible" failure mode is gone). Payload shape: { draft (canonical
+// create_resume JSON), template, image, canvas?, resumeId, title, source }.
+
 // Fallback semantic category matching the backend's _DEFAULT_SKILL_CATEGORY.
 const DEFAULT_SKILL_CATEGORY = 'Tools & Platforms'
 

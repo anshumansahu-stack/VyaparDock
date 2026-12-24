@@ -1,10 +1,11 @@
-import { useContext, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import { allowClick } from '../../utils/clickGuard'
+import { startJdProcessingRequest } from '../../utils/garudRequests'
 import { ROMContext } from './ROMContext'
 import { normalizeDiagnostic, persistResults, clearStoredPrebuiltResume } from './ROMContext'
 import NotSubmitted from './ROMComps/NotSubmitted'
@@ -28,6 +29,12 @@ const KarmanOMeter = () => {
   const prebuiltResume = context?.prebuiltResume ?? null
 
   const [resumeFile, setResumeFile] = useState(null)
+  // Purification (Task 3) — adaptive wait state for the in-flight analysis:
+  // { elapsed, slow, keepWaiting } reported every second by
+  // startJdProcessingRequest; the CTA shows the live counter and, past 20s,
+  // the "Slow network detected" label + Keep Waiting / Cancel controls.
+  const [jdWait, setJdWait] = useState(null)
+  const jdControlsRef = useRef(null)
   // FINAL v2 — "Analyze in Karman-o-Meter →" from Vault JD Storage seeds the
   // textarea once per mount (router state { jd }).
   const [jobDescription, setJobDescription] = useState(() => {
@@ -110,10 +117,20 @@ const KarmanOMeter = () => {
     try {
       setProcessing(true)
 
-      const response = await fetch(config.karmanMeterEndpoint, {
-        method: "POST",
-        body: formData,
-      })
+      // Purification (Task 3) — ADAPTIVE wait on the JD-processing request:
+      // no hard cutoff (the backend auto-retries dense JDs with progressive
+      // 20s -> 35s -> 45s timeouts — up to ~105s of legitimate work). A live
+      // elapsed counter drives the CTA; past 20s the "Slow network detected"
+      // state reveals Keep Waiting / Cancel so hostel-network users can let
+      // the analysis finish cleanly. A 150s safety backstop still aborts a
+      // genuinely dead request; user Cancel aborts immediately.
+      const { promise, cancel, keepWaiting } = startJdProcessingRequest(
+        config.karmanMeterEndpoint,
+        { method: "POST", body: formData },
+        { onWait: setJdWait }
+      )
+      jdControlsRef.current = { cancel, keepWaiting }
+      const response = await promise
 
       const data = await response.json()
 
@@ -134,8 +151,19 @@ const KarmanOMeter = () => {
       navigate('/karman_o_meter/results')
     } catch (error) {
       console.error(error)
-      alert(error.message)
+      // User cancel → info toast; provider stall (150s safety backstop) →
+      // clear, non-hanging RETRY TOAST (the JD text stays in the textarea);
+      // genuine failures keep the existing alert path.
+      if (error?.isJdCancelled) {
+        toast.info('Analysis cancelled')
+      } else if (error?.isJdTimeout) {
+        toast.error(error.message)
+      } else {
+        alert(error.message)
+      }
     } finally {
+      jdControlsRef.current = null
+      setJdWait(null)
       setProcessing(false)
     }
   }
@@ -151,6 +179,9 @@ const KarmanOMeter = () => {
       savedJDs={savedJDs}
       processing={processing}
       onAnalyse={analyseResume}
+      jdWait={jdWait}
+      onKeepWaiting={() => jdControlsRef.current?.keepWaiting?.()}
+      onCancelJd={() => jdControlsRef.current?.cancel?.()}
     />
   )
 }

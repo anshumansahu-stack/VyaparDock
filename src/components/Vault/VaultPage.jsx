@@ -16,11 +16,15 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../Auth/AuthContext'
 import { completionColor } from '../Auth/completionColor'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
+import Swal from 'sweetalert2'
+import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
+import { VAULT_ARTIFACT_DELETE_ENDPOINT, VAULT_RESUME_ENDPOINT } from '../../config'
 import {
-  QUICKCRAFT_HANDOFF_STORAGE_KEY,
-  QUICKCRAFT_RESUME_STORAGE_KEY,
-} from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
-import { VAULT_ARTIFACT_DELETE_ENDPOINT } from '../../config'
+  clearActiveResume,
+  getActiveResume,
+  renameActiveResume,
+  setActiveResume,
+} from './activeResumeStore'
 import { VAULT_SEED_STORAGE_FLAG, buildDummyVaultPayload } from './vaultDummySeed'
 import { buildAnshumanVaultPayload } from './vaultAnshumanLoader'
 import CoverLetterTab from './CoverLetterTab'
@@ -415,26 +419,129 @@ const VaultPage = () => {
     }
   }
 
-  // "Load into Editor →" — reuses the PROVEN one-time QuickCraft handoff
-  // channel (the builder consumes it exactly once per mount: direct hydration,
-  // template application, aiStatus pre-accepted, stale "Load previous
-  // progress?" dialog skipped). source: 'saved-resume' swaps the arrival toast.
+  // Purification (5A) — robust snapshot resolution for BOTH load actions.
+  // The canonical JSON lives under `resumeData` (backend artifact contract);
+  // `data` / `draft` are tolerated for legacy shapes. An EMPTY snapshot is
+  // refused with an explicit toast instead of silently opening a blank
+  // builder (the "saved resume opens an empty editor" diagnosis).
+  const resolveResumeSnapshot = (resume) => {
+    const candidate = resume?.resumeData || resume?.data || resume?.draft
+    return candidate && typeof candidate === 'object' && Object.keys(candidate).length > 0
+      ? candidate
+      : null
+  }
+
+  // Purification (Task 2) — BOTH load actions hydrate DIRECTLY FROM ROUTER
+  // STATE: no sessionStorage/localStorage staging, so the "browser storage is
+  // not accessible" failure mode is gone entirely. The unit's atomic resumeId
+  // + title become the ACTIVE file session (module store), so saving from the
+  // target workspace updates the SAME unit in place.
+  const buildLoadResumeState = (resume, snapshot) => ({
+    draft: snapshot,
+    template: resume?.template || 'classic',
+    image: snapshot.imageUrl || resume?.profileImage || '',
+    resumeId: String(resume?.id || ''),
+    title: String(resume?.title || resume?.label || ''),
+    source: 'saved-resume',
+  })
+
+  // "Load into Editor →" — /create_resume hydrates from location.state
+  // (.loadResume): full canonical JSON + template + image, aiStatus
+  // pre-accepted, blank default state overridden.
   const loadResumeIntoEditor = (resume) => {
-    try {
-      sessionStorage.setItem(
-        QUICKCRAFT_RESUME_STORAGE_KEY,
-        JSON.stringify({
-          draft: resume?.resumeData || {},
-          template: resume?.template || 'classic',
-          image: resume?.resumeData?.imageUrl || '',
-          source: 'saved-resume',
-        }),
-      )
-      sessionStorage.setItem(QUICKCRAFT_HANDOFF_STORAGE_KEY, '1')
-    } catch {
-      // Storage unavailable — the builder's blank-hydration path takes over.
+    const snapshot = resolveResumeSnapshot(resume)
+    if (!snapshot) {
+      toast.error('This saved resume has no snapshot data — it cannot be loaded into the editor.')
+      return
     }
-    navigate('/create_resume')
+    const loadResume = buildLoadResumeState(resume, snapshot)
+    if (loadResume.resumeId) {
+      setActiveResume({ resumeId: loadResume.resumeId, title: loadResume.title })
+    }
+    navigate('/create_resume', { state: { loadResume } })
+  }
+
+  // "Load into QuickCraft →" — QuickCraft rebuilds the canvas from
+  // location.state (.loadResume): matching vault bubbles are marked active
+  // (exact-id + normalized-content matching), manual edits ride overlays.
+  const loadResumeIntoQuickCraft = (resume) => {
+    const snapshot = resolveResumeSnapshot(resume)
+    if (!snapshot) {
+      toast.error('This saved resume has no snapshot data — it cannot be loaded into QuickCraft.')
+      return
+    }
+    const loadResume = buildLoadResumeState(resume, snapshot)
+    if (loadResume.resumeId) {
+      setActiveResume({ resumeId: loadResume.resumeId, title: loadResume.title })
+    }
+    navigate('/quick_craft', { state: { loadResume } })
+  }
+
+  // Purification — inline RENAME of a saved resume: PATCH the unit's title in
+  // place (id/payload/timestamps untouched); the open session (if it IS this
+  // file) reflects the new name immediately.
+  const renameResume = async (resume, newTitle) => {
+    const title = String(newTitle || '').trim()
+    const resumeId = String(resume?.id || '')
+    if (!title || !resumeId) return
+    try {
+      const response = await fetch(VAULT_RESUME_ENDPOINT(resumeId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.detail || `Rename failed (HTTP ${response.status})`)
+      }
+      if (getActiveResume()?.resumeId === resumeId) renameActiveResume(title)
+      await refreshVault?.()
+      toast.success(`Renamed to ${title}`)
+    } catch (error) {
+      toast.error(error?.message || 'Rename failed.')
+    }
+  }
+
+  // Purification — DELETE a saved resume THROUGH CONFIRMATION (file
+  // semantics): DELETE /api/vault/resumes/{resumeId} removes ONLY that unit;
+  // deleting the ACTIVE unit closes its session.
+  const requestDeleteResume = async (id) => {
+    if (deletingId) return
+    const result = await Swal.fire({
+      title: '<strong>Delete this saved resume?</strong>',
+      html: 'The file is removed from Vault Resume Storage permanently.<br/>Your Master Vault profile and other saved resumes are untouched.',
+      icon: 'warning',
+      color: 'white',
+      width: COMPACT_SWAL_WIDTH,
+      customClass: COMPACT_SWAL_CLASS,
+      showCancelButton: true,
+      confirmButtonText: '<b>🗑 Delete</b>',
+      cancelButtonText: '<b>Cancel</b>',
+      confirmButtonColor: '#e11d48',
+    })
+    if (!result.isConfirmed) return
+    setDeletingId(id)
+    try {
+      const response = await fetch(VAULT_RESUME_ENDPOINT(id), {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.detail || `Delete failed (HTTP ${response.status})`)
+      }
+      setArtifacts((prev) => ({
+        ...prev,
+        savedResumes: Array.isArray(data?.savedResumes) ? data.savedResumes : [],
+      }))
+      if (getActiveResume()?.resumeId === String(id)) clearActiveResume()
+      toast.info('Saved resume deleted')
+    } catch (error) {
+      toast.error(error?.message || 'Could not delete that saved resume.')
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   // Developer console helpers (attached on mount, deleted on unmount):
@@ -899,8 +1006,10 @@ const VaultPage = () => {
           <ResumeStorageTab
             resumes={artifacts.savedResumes}
             showCreateBlank={showCreateBlank}
-            onDelete={(id) => deleteArtifact('resume', id, 'savedResumes')}
+            onDelete={requestDeleteResume}
             onLoad={loadResumeIntoEditor}
+            onLoadQuickCraft={loadResumeIntoQuickCraft}
+            onRename={renameResume}
             deletingId={deletingId}
           />
         )}

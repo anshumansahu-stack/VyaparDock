@@ -12,6 +12,8 @@ import SkillPill from './ResultsComps/SkillPill'
 import ShareMenu from './ResultsComps/ShareMenu'
 import { copyTextToClipboard } from './ResultsComps/clipboard'
 import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../config'
+import { sanitizeUpstreamDetail, startJdProcessingRequest } from '../../utils/garudRequests'
+import { toast } from 'react-toastify'
 import {
   KARMAN_HANDOFF_STORAGE_KEY,
   PENDING_SKILLS_STORAGE_KEY,
@@ -187,20 +189,36 @@ const KarmanResultsPage = () => {
 
     setDrafting(true)
     try {
-      const response = await fetch(GENERATE_RESUME_DRAFT_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          resume_text: resumeText,
-          job_description: typeof job_description === 'string' ? job_description : '',
-          job_title,
-          matched_skills,
-          missing_skills,
-        }),
-      })
+      // Purification (Task 3) — adaptive wait: no hard 35s cutoff (the backend
+      // auto-retries dense JDs with progressive 20s -> 35s -> 45s timeouts);
+      // a 150s safety backstop still aborts a genuinely dead request.
+      const { promise: draftPromise } = startJdProcessingRequest(
+        GENERATE_RESUME_DRAFT_ENDPOINT,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resume_text: resumeText,
+            job_description: typeof job_description === 'string' ? job_description : '',
+            job_title,
+            matched_skills,
+            missing_skills,
+          }),
+        }
+      )
+      const response = await draftPromise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        throw new Error(data?.detail || data?.error || 'Resume draft generation failed')
+        // Purification — raw gateway/HTML error strings must NEVER leak into
+        // the user-facing error banner; only clean backend details pass.
+        throw new Error(
+          sanitizeUpstreamDetail(data?.detail || data?.error, 'Resume draft generation failed')
+        )
+      }
+      // Purification — defensive: a fallback-flagged response (deterministic
+      // local mode) surfaces the same subtle info toast as QuickCraft.
+      if (data?.fallbackUsed === true) {
+        toast.info('Garud gateway was slow — matched your Vault using fast local mode')
       }
       // Same staging-pool + handoff channel as the Garud path — the ONLY
       // difference is the `manual: true` marker (silent hydration).
@@ -257,20 +275,36 @@ const KarmanResultsPage = () => {
 
     setDrafting(true)
     try {
-      const response = await fetch(GENERATE_RESUME_DRAFT_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          resume_text: resumeText,
-          job_description: typeof job_description === 'string' ? job_description : '',
-          job_title,
-          matched_skills,
-          missing_skills,
-        }),
-      })
+      // Purification (Task 3) — adaptive wait: no hard 35s cutoff (the backend
+      // auto-retries dense JDs with progressive 20s -> 35s -> 45s timeouts);
+      // a 150s safety backstop still aborts a genuinely dead request.
+      const { promise: draftPromise } = startJdProcessingRequest(
+        GENERATE_RESUME_DRAFT_ENDPOINT,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resume_text: resumeText,
+            job_description: typeof job_description === 'string' ? job_description : '',
+            job_title,
+            matched_skills,
+            missing_skills,
+          }),
+        }
+      )
+      const response = await draftPromise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        throw new Error(data?.detail || data?.error || 'Resume draft generation failed')
+        // Purification — raw gateway/HTML error strings must NEVER leak into
+        // the user-facing error banner; only clean backend details pass.
+        throw new Error(
+          sanitizeUpstreamDetail(data?.detail || data?.error, 'Resume draft generation failed')
+        )
+      }
+      // Purification — defensive: a fallback-flagged response (deterministic
+      // local mode) surfaces the same subtle info toast as QuickCraft.
+      if (data?.fallbackUsed === true) {
+        toast.info('Garud gateway was slow — matched your Vault using fast local mode')
       }
       // Unverified missing-skill suggestions arrive in a separate semantic
       // staging pool — never inside draft.technicalskills (zero premature CV

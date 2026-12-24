@@ -32,6 +32,13 @@ export const REFINE_ENTRY_ENDPOINT = `${apiBaseUrl}/api/resume/refine-entry`;
 export const VAULT_ARTIFACT_JD_ENDPOINT = `${apiBaseUrl}/api/vault/artifacts/jd`;
 export const VAULT_ARTIFACT_RESUME_ENDPOINT = `${apiBaseUrl}/api/vault/artifacts/resume`;
 export const VAULT_ARTIFACT_COVER_ENDPOINT = `${apiBaseUrl}/api/vault/artifacts/cover-letter`;
+// Purification - ATOMIC FILE-LIKE saved resume units (true local-file semantics):
+// POST /api/vault/resumes creates a new unit; PUT overwrites in place; PATCH
+// renames; DELETE removes exactly one resumeId. VAULT_RESUME_ENDPOINT(resumeId)
+// serves PUT / PATCH / DELETE for a single unit.
+export const VAULT_RESUMES_ENDPOINT = `${apiBaseUrl}/api/vault/resumes`;
+export const VAULT_RESUME_ENDPOINT = (resumeId) =>
+  `${apiBaseUrl}/api/vault/resumes/${encodeURIComponent(resumeId)}`;
 export const VAULT_ARTIFACT_DELETE_ENDPOINT = (bucket, itemId) =>
   `${apiBaseUrl}/api/vault/artifacts/${encodeURIComponent(bucket)}/${encodeURIComponent(itemId)}`;
 

@@ -8,17 +8,25 @@ import Swal from 'sweetalert2'
 import { toast } from 'react-toastify';
 import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
 import TemplateSwitcher from './PagePreview/TemplateSwitcher'
-import SaveToVaultButton from './FormEntry/FEComponents/SaveToVaultButton'
+import SaveToVaultButton, { SaveAsToVaultButton } from './FormEntry/FEComponents/SaveToVaultButton'
 import {
   normalizeAiDraft,
   normalizeSuggestedSkillGroups,
   loadPendingSkillGroups,
   persistPendingSkillGroups,
   collectPendingGarudEntries,
+  RESUME_STRING_KEYS,
   KARMAN_HANDOFF_STORAGE_KEY,
   QUICKCRAFT_HANDOFF_STORAGE_KEY,
   QUICKCRAFT_RESUME_STORAGE_KEY,
 } from './FormEntry/FEComponents/aiDraftUtils'
+import ActiveResumeBadge from '../Vault/ActiveResumeBadge'
+import {
+  clearActiveResume,
+  getActiveResume,
+  setActiveResume,
+} from '../Vault/activeResumeStore'
+import { deriveSectionOrder } from '../QuickCraftWorkspace/canvasModel'
 import { API_BASE_URL } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import { useSaveResumeToVault } from '../Vault/useSaveResumeToVault'
@@ -71,6 +79,16 @@ const CreateResume = () => {
   // toast (same StrictMode double-mount proof as the Garud notice above).
   const quickCraftNoticeRef = useRef(false)
 
+  // Purification latch for the handoff-FAILURE notice (empty / unreadable
+  // snapshot — the silent blank-editor symptom). Same StrictMode proof.
+  const handoffErrorNoticeRef = useRef(false)
+
+  // Purification — the QuickCraft canvas id map carried through the editor
+  // (5C "← Back to QuickCraft" restores placement + section order 1:1 from
+  // it). Populated by the QuickCraft / saved-resume hydration branch; null
+  // for non-QuickCraft arrivals (the back handoff then fuzzy-matches).
+  const quickCraftCanvasRef = useRef(null)
+
   // Path-A auto-open gate for the Garud popover: flipped true ONLY when a
   // Garud draft handoff arrives DIRECTLY from /karman_o_meter. Path-B
   // arrivals (Home / other routes, refreshes) keep it false, so the FAB
@@ -103,9 +121,36 @@ const CreateResume = () => {
     } catch {
       // storage may be unavailable; ignore
     }
+    // Purification (5A fix) — the QuickCraft / saved-resume payload is now
+    // consumed ATOMICALLY with its flag, HERE in the render phase: the flag
+    // and the payload travel together on the ref (never re-read from storage
+    // inside the async resolver), the never-removed stale payload key is
+    // cleared, and a corrupt/empty snapshot is detectable up front instead
+    // of silently hydrating the blank default state (the "saved resume opens
+    // an empty editor" diagnosis: the two-stage flag-then-payload read had
+    // no validation — any missing/empty/corrupt piece fell through to a
+    // blank form with no notice).
+    let quickCraftPayload = null
+    let quickCraftPayloadCorrupt = false
+    try {
+      const qcRaw = sessionStorage.getItem(QUICKCRAFT_RESUME_STORAGE_KEY)
+      sessionStorage.removeItem(QUICKCRAFT_RESUME_STORAGE_KEY)
+      if (qcRaw) {
+        try {
+          quickCraftPayload = JSON.parse(qcRaw)
+        } catch {
+          quickCraftPayload = null
+          quickCraftPayloadCorrupt = true
+        }
+      }
+    } catch {
+      // storage may be unavailable; ignore
+    }
     karmanEntryRef.current = {
       fromKarman: karmanHandoff === '1',
-      fromQuickCraft: quickCraftHandoff === '1',
+      fromQuickCraft: quickCraftHandoff === '1' || quickCraftPayload !== null,
+      quickCraftPayload,
+      quickCraftPayloadCorrupt,
     }
   }
 
@@ -156,12 +201,94 @@ const CreateResume = () => {
 
   
 
+  // Purification — SHARED resume-handoff ingestion, used by BOTH arrival
+  // channels: (1) the Vault "Load into Editor →" ROUTER-STATE load
+  // (location.state.loadResume — Task 2: no browser storage involved) and
+  // (2) the QuickCraft "Proceed to Editor" one-time channel. Validates the
+  // snapshot, pre-accepts aiStatus (user-curated entries never trip the
+  // review gate), applies the template + image, carries the canvas id map +
+  // the atomic resumeId session, and surfaces an explicit error toast on an
+  // empty/corrupt payload instead of silently hydrating blank. Returns the
+  // normalized draft, or null when the payload is unusable.
+  const ingestResumePayload = (payload) => {
+    const sectionKeys = [
+      'education', 'experiences', 'projects',
+      'technicalskills', 'responsibilities', 'achievementsandcertifications',
+    ]
+    if (!payload || typeof payload !== 'object') {
+      if (!handoffErrorNoticeRef.current) {
+        handoffErrorNoticeRef.current = true
+        toast.error(
+          karmanEntryRef.current?.quickCraftPayloadCorrupt
+            ? 'The resume handoff payload could not be read — the editor opened blank. Please retry from QuickCraft or Vault Resume Storage.'
+            : 'The resume handoff arrived without a snapshot — the editor opened blank. Please retry from QuickCraft or Vault Resume Storage.'
+        )
+      }
+      return null
+    }
+    const draft = normalizeAiDraft(payload?.draft ?? payload)
+    // Empty-snapshot guard: no personal content AND no section entries →
+    // refuse the silent blank hydration with an explicit notice.
+    const hasContent =
+      RESUME_STRING_KEYS.some((key) => String(draft[key] || '').trim() !== '') ||
+      sectionKeys.some((section) => (draft[section] || []).length > 0)
+    if (!hasContent) {
+      if (!handoffErrorNoticeRef.current) {
+        handoffErrorNoticeRef.current = true
+        toast.error(
+          'The saved resume snapshot is empty — it may have been saved before the snapshot format was fixed. The editor opened blank.'
+        )
+      }
+      return null
+    }
+    ;['education', 'experiences', 'projects', 'responsibilities', 'achievementsandcertifications'].forEach((section) => {
+      draft[section] = (draft[section] || []).map((item) => ({ ...item, aiStatus: 'accepted' }))
+    })
+    const payloadTemplate = typeof payload?.template === 'string' && RESUME_TEMPLATE_IDS.includes(payload.template)
+      ? payload.template
+      : ''
+    const payloadImage = typeof payload?.image === 'string' ? payload.image : ''
+    if (payloadImage && payloadTemplate && payloadTemplate !== 'classic') draft.imageUrl = payloadImage
+    if (payloadTemplate) setSelectedTemplate(payloadTemplate)
+    // The QuickCraft canvas id map rides through for the "← Back to
+    // QuickCraft" return handoff (placement + section order restore 1:1).
+    // Absent for saved-resume loads (QuickCraft then fuzzy-matches bubbles).
+    quickCraftCanvasRef.current =
+      payload?.canvas && typeof payload.canvas === 'object' ? payload.canvas : null
+    // Purification — the loaded unit's atomic resumeId + title become the
+    // ACTIVE file session (module store): Save from the builder updates the
+    // SAME unit in place, and the session survives the back-to-QuickCraft
+    // handoff so both workspaces write the same atomic file.
+    if (payload?.resumeId) {
+      setActiveResume({ resumeId: String(payload.resumeId), title: String(payload.title || '') })
+    }
+    if (!quickCraftNoticeRef.current) {
+      quickCraftNoticeRef.current = true
+      toast.success(
+        payload?.source === 'saved-resume'
+          ? 'Saved resume loaded into the editor'
+          : 'QuickCraft resume loaded into the editor'
+      )
+    }
+    return draft
+  }
+
   // getCachedData + useForm are declared ABOVE handleResetAllData so the
   // reset callback's eager useCallback dep array can list `methods` without
   // hitting its TDZ (no render-phase ref binding needed — the react-hooks v7
   // refs rule forbids that).
   const getCachedData = async () => {
     try {
+      // Purification (Task 2) — ROUTER-STATE saved-resume load (Vault "Load
+      // into Editor →"): hydrates DIRECTLY from location.state (the saved
+      // resume state never touches browser storage — the "browser storage is
+      // not accessible" failure mode is gone). Highest priority: an explicit
+      // user action on this navigation.
+      const stateLoad = location.state?.loadResume
+      if (stateLoad && typeof stateLoad === 'object') {
+        const hydrated = ingestResumePayload(stateLoad)
+        if (hydrated) return hydrated
+      }
       // Route-aware entry gate — PATH A ONLY. The one-time Karman handoff
       // flag was already consumed (exactly once per mount, order-independently)
       // during render by karmanEntryRef above, so this resolver never races
@@ -235,34 +362,16 @@ const CreateResume = () => {
       // alongside the draft — imageUrl is re-injected AFTER normalizeAiDraft
       // (which only rebuilds the strict 13 scalar keys) and only on the two
       // left-aligned templates (classic hides the image slot).
+      // Subphase 2D — QuickCraft "Proceed to Editor" handoff: the payload was
+      // consumed atomically with its one-time flag during render
+      // (karmanEntryRef); the shared ingester validates it (an empty/corrupt
+      // snapshot is EXPLICITLY reported, never a silent blank hydration),
+      // pre-accepts aiStatus, applies template/image, carries the canvas id
+      // map and opens/continues the atomic resumeId session.
       const fromQuickCraft = karmanEntryRef.current?.fromQuickCraft === true
       if (fromQuickCraft) {
-        const qcRaw = sessionStorage.getItem(QUICKCRAFT_RESUME_STORAGE_KEY)
-        if (qcRaw) {
-          const qcPayload = JSON.parse(qcRaw)
-          const qcDraft = normalizeAiDraft(qcPayload?.draft ?? qcPayload)
-          ;['education', 'experiences', 'projects', 'responsibilities', 'achievementsandcertifications'].forEach((section) => {
-            qcDraft[section] = (qcDraft[section] || []).map((item) => ({ ...item, aiStatus: 'accepted' }))
-          })
-          const qcTemplate = typeof qcPayload?.template === 'string' && RESUME_TEMPLATE_IDS.includes(qcPayload.template)
-            ? qcPayload.template
-            : ''
-          const qcImage = typeof qcPayload?.image === 'string' ? qcPayload.image : ''
-          if (qcImage && qcTemplate && qcTemplate !== 'classic') qcDraft.imageUrl = qcImage
-          if (qcTemplate) setSelectedTemplate(qcTemplate)
-          if (!quickCraftNoticeRef.current) {
-            quickCraftNoticeRef.current = true
-            // FINAL v2 — the one-time handoff channel also carries Vault
-            // Resume Storage "Load into Editor →" arrivals (source:
-            // 'saved-resume'); the toast names the actual source.
-            toast.success(
-              qcPayload?.source === 'saved-resume'
-                ? 'Saved resume loaded into the editor'
-                : 'QuickCraft resume loaded into the editor'
-            )
-          }
-          return qcDraft
-        }
+        const qcDraft = ingestResumePayload(karmanEntryRef.current?.quickCraftPayload)
+        return qcDraft ?? {}
       }
       // Path B (and the Path-A manual suggestedSkills handoff): the form
       // hydrates BLANK on first render — FINAL v2.1 removed the startup
@@ -303,6 +412,9 @@ const CreateResume = () => {
     // completely blank slate (the Clear Form / "Start new" path).
     clearStoredResults()
     clearStoredPrebuiltResume()
+    // Purification — "Start new" / Clear Form also CLOSES the active saved-
+    // resume file session (a blank resume is no longer "the" open file).
+    clearActiveResume()
     setAiDraftMeta({ active: false, warnings: [], iteration: 1, jobDescription: '' })
     setDraftHistory([])
     // Clear the staged suggested-skill review pool as well — this is also the
@@ -482,16 +594,19 @@ const CreateResume = () => {
         cancelButtonText: 'Stay',
       }).then(async (result) => {
         if (result.isConfirmed) {
-          // FINAL v2.1 — Save snapshots the live resume DIRECTLY into the
-          // user's MongoDB Master Vault Resume Storage (shared
-          // useSaveResumeToVault pipeline: auto-label → POST → refreshVault →
-          // "Resume saved to Vault" toast). Success → the blocked navigation
-          // proceeds cleanly. Not signed in / save failed → STAY put (the
-          // hook's toast explains why); nothing is ever written to browser
-          // localStorage anymore.
-          const saved = await saveResume({
-            resumeData: methods.getValues(),
+          // Purification — Save snapshots the live resume DIRECTLY into the
+          // user's Master Vault with ATOMIC FILE semantics (shared
+          // useSaveResumeToVault pipeline): with an open resumeId the unit is
+          // overwritten IN PLACE (PUT, "Saved [title]"); with no open file an
+          // auto-named unit is created (POST) — refreshVault + toast follow.
+          // Success → the blocked navigation proceeds cleanly. Not signed in /
+          // save failed → STAY put (the hook's toast explains why).
+          const blockerValues = methods.getValues() || {}
+          const { saved } = await saveResume({
+            resumeData: blockerValues,
             template: selectedTemplate,
+            profileImage: typeof blockerValues.imageUrl === 'string' ? blockerValues.imageUrl : '',
+            sectionOrder: deriveSectionOrder(blockerValues),
             skipLabelPrompt: true,
           })
           if (saved) {
@@ -760,6 +875,50 @@ const CreateResume = () => {
     }
   };
 
+  // Purification — "← Back to QuickCraft": hand the EXACT current
+  // create_resume JSON state (every manual edit, refined bullet, the template
+  // choice and the image) back into /quick_craft DIRECTLY VIA ROUTER STATE
+  // (Task 2: the sessionStorage channel — and its "browser storage is not
+  // accessible" failure mode — is GONE). QuickCraft rebuilds the canvas from
+  // the carried id map (placement + section order restore 1:1) and keeps any
+  // diverged entry as a manual-edit OVERLAY — so tapping bubbles on the way
+  // back in never loses manual edits. The atomic resumeId + title ride the
+  // same state (and the module session store), so saving from QuickCraft
+  // still updates the SAME file unit. The form is re-baselined
+  // (methods.reset with the SAME values) so the unsaved-changes blocker never
+  // gates this handoff — the edits ride the payload itself, nothing is lost.
+  const handleBackToQuickCraft = () => {
+    if (!allowClick('back-quickcraft')) return
+    const values = methods.getValues() || {}
+    const canonical = {}
+    for (const key of RESUME_STRING_KEYS) canonical[key] = String(values[key] ?? '')
+    canonical.education = Array.isArray(values.education) ? values.education : []
+    canonical.experiences = Array.isArray(values.experiences) ? values.experiences : []
+    canonical.projects = Array.isArray(values.projects) ? values.projects : []
+    canonical.technicalskills = Array.isArray(values.technicalskills) ? values.technicalskills : []
+    canonical.responsibilities = Array.isArray(values.responsibilities) ? values.responsibilities : []
+    canonical.achievementsandcertifications = Array.isArray(values.achievementsandcertifications)
+      ? values.achievementsandcertifications
+      : []
+    const handoffImage = typeof values.imageUrl === 'string' ? values.imageUrl : ''
+    if (handoffImage.trim()) canonical.imageUrl = handoffImage
+    const active = getActiveResume()
+    methods.reset(values) // re-baseline: identical values, isDirty → false
+    navigate('/quick_craft', {
+      state: {
+        loadResume: {
+          draft: canonical,
+          template: selectedTemplate,
+          image: handoffImage,
+          canvas: quickCraftCanvasRef.current,
+          resumeId: active?.resumeId || '',
+          title: active?.title || '',
+          source: 'editor-return',
+        },
+      },
+    })
+  }
+
   const completeFormValidation = async () => {
     const fieldsToValidate = [
       'firstname', 'lastname', 'phone', 'email',
@@ -933,6 +1092,11 @@ const CreateResume = () => {
           is never clipped top/bottom; all builder routes keep the original
           viewport-locked 50/50 workspace classes untouched. */}
       <div className={"create-resume-shell w-full box-border min-h-screen flex flex-col items-center bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364] " + (isViewForm ? 'overflow-y-auto' : 'lg:min-h-0 lg:h-[calc(100vh-5rem)] lg:overflow-hidden')}>
+        {/* Purification — the active saved-resume "file" header/badge:
+            filename (title) + atomic resumeId session indicator + inline
+            rename. Renders NOTHING when no saved resume is open, so blank /
+            Karman / QuickCraft-proceed arrivals stay visually identical. */}
+        <ActiveResumeBadge className='no-print mt-3' />
         {showSuggestedBanner && (
           <div className={"animate-share-menu no-print w-[92%] mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-amber-100 " + (bannerClosing ? 'opacity-0 scale-95 transition-all duration-150 ease-out' : '')}>
             <span className="font-[Braah_One] text-sm md:text-base">💡 Skills suggested by Karman-o-meter — add these to your resume:</span>
@@ -965,6 +1129,17 @@ const CreateResume = () => {
               >
                 ← Edit Form Data
               </button>
+              {/* Purification (5C) — two-way QuickCraft sync: hands the exact
+                  current JSON state (edits + template + image + canvas id map)
+                  back into /quick_craft. */}
+              <button
+                type="button"
+                onClick={handleBackToQuickCraft}
+                title="Return to QuickCraft with all manual edits preserved"
+                className="inline-flex h-10 items-center rounded-full border border-emerald-400/40 bg-emerald-500/15 px-4 text-xs md:text-sm font-semibold text-emerald-100 transition-all duration-200 ease-out hover:bg-emerald-500/30 hover:text-white"
+              >
+                ← Back to QuickCraft
+              </button>
               <button
                 type="button"
                 onClick={reAuditInKarman}
@@ -987,9 +1162,10 @@ const CreateResume = () => {
               >
                 Save PDF ↓
               </button>
-              {/* FINAL v2 — snapshot the tailored resume into Vault Resume
-                  Storage (max 10) right next to the PDF download. */}
+              {/* Purification — atomic Save (in-place / name a new file) +
+                  Save As (independent copy) right next to the PDF download. */}
               <SaveToVaultButton />
+              <SaveAsToVaultButton />
             </div>
             {/* Row 2: template switcher, centered on its own row */}
             <div className="flex items-center justify-center w-full">

@@ -1,20 +1,27 @@
-// FINAL v2.1 — the shared "Save Resume" pipeline behind every Save Resume
-// button (QuickCraft toolbar · the builder's Stepper + /view_form action bar
-// via SaveToVaultButton): compact label prompt (blank falls back to a
-// role/date AUTO-LABEL) → POST /api/vault/artifacts/resume (max-10 newest-
-// first FIFO, label re-save refreshes in place) → refreshVault() so the
-// Master Vault Resume Storage badge is correct the instant the user navigates
-// to /vault (the stale-context 0/10 regression can never reappear) → a brief
-// "Resume saved to Vault" toast. Guest clicks get a sign-in warning; an
-// empty resume is refused before the prompt ever opens.
+// Purification — the shared "Save Resume" pipeline with ATOMIC FILE-LIKE
+// semantics (true local-file behaviour backed by MongoDB):
+//   • SAVE with an open file (active resumeId session) → PUT
+//     /api/vault/resumes/{resumeId} overwrites that exact unit IN PLACE
+//     ("Saved [title]" toast) — never a duplicate FIFO clone.
+//   • SAVE with no open file (or SAVE AS) → prompts for a filename → POST
+//     /api/vault/resumes creates a brand-new independent resumeId; the active
+//     session switches to the new copy (Save As NEVER mutates the original).
+//   • The active session lives in ./activeResumeStore.js (a module singleton),
+//     so saving from /quick_craft or /create_resume always updates the SAME
+//     atomic file unit across the handoffs.
+//   • skipLabelPrompt: true — programmatic saves (the "Unsaved Changes"
+//     blocker flow) skip the dialog and auto-name directly.
+// Guest clicks get a sign-in warning; an empty resume is refused before the
+// prompt ever opens; a 404 (unit deleted elsewhere) points the user to Save As.
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
-import { VAULT_ARTIFACT_RESUME_ENDPOINT } from '../../config'
+import { VAULT_RESUME_ENDPOINT, VAULT_RESUMES_ENDPOINT } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
+import { getActiveResume, setActiveResume } from './activeResumeStore'
 
-// Blank-label fallback: "<latest role> · <date>" (role = the first experience
+// Blank-title fallback: "<latest role> · <date>" (role = the first experience
 // title, else the full name, else "Resume").
 const autoLabel = (resumeData) => {
   const data = resumeData || {}
@@ -50,68 +57,115 @@ export const useSaveResumeToVault = () => {
   // "Unsaved Changes" blocker effect while a navigation is blocked mid-save).
   const savingRef = useRef(false)
 
-  // `skipLabelPrompt: true` — programmatic saves (the "Unsaved Changes"
-  // blocker flow) skip the dialog and auto-label directly.
+  // `mode: 'save'` (default) | 'save-as'. `resumeId`/`title` fall back to the
+  // active session store, so callers only pass the payload + mode. Returns
+  // { saved, resume: { resumeId, title } | null } so callers can track the
+  // session if they want (the store is already updated on success).
   const saveResume = useCallback(
-    async ({ resumeData, template, skipLabelPrompt = false } = {}) => {
-      if (savingRef.current) return false
+    async ({
+      resumeData,
+      template = 'classic',
+      profileImage = '',
+      sectionOrder = [],
+      resumeId = '',
+      title = '',
+      mode = 'save',
+      skipLabelPrompt = false,
+    } = {}) => {
+      if (savingRef.current) return { saved: false, resume: getActiveResume() }
       if (authStatus !== 'authenticated') {
         toast.warn('Sign in with Google to save resumes to your Master Vault.')
-        return false
+        return { saved: false, resume: getActiveResume() }
       }
       if (!hasContent(resumeData)) {
         toast.warn('Nothing to save yet — fill in the resume first.')
-        return false
+        return { saved: false, resume: getActiveResume() }
       }
-
+      const current = getActiveResume()
+      const targetId = String(resumeId || current?.resumeId || '').trim()
+      const targetTitle = String(title || current?.title || '').trim()
       savingRef.current = true
       try {
-        let label = ''
-        if (skipLabelPrompt) {
-          label = autoLabel(resumeData)
-        } else {
-          // Compact label prompt — blank input falls back to the auto-label.
-          const { isConfirmed, value: labelInput } = await Swal.fire({
-            title: '<strong>Save Resume to Vault?</strong>',
-            input: 'text',
-            inputPlaceholder: 'Label (leave blank to auto-label)',
-            inputAttributes: { maxlength: '60', autocapitalize: 'off', spellcheck: 'false' },
-            icon: 'question',
-            color: 'white',
-            width: COMPACT_SWAL_WIDTH,
-            customClass: COMPACT_SWAL_CLASS,
-            showCancelButton: true,
-            confirmButtonText: '<b>💾 Save</b>',
-            cancelButtonText: '<b>Cancel</b>',
+        setSaving(true)
+        const payload = {
+          data: resumeData,
+          template: template || 'classic',
+          profileImage: profileImage || '',
+          sectionOrder: Array.isArray(sectionOrder) ? sectionOrder : [],
+        }
+        // SAVE-AS — or SAVE with no open file → CREATE a brand-new atomic unit.
+        if (mode === 'save-as' || !targetId) {
+          let newTitle = targetTitle
+          if (!newTitle && !skipLabelPrompt) {
+            const { isConfirmed, value: labelInput } = await Swal.fire({
+              title: mode === 'save-as'
+                ? '<strong>Save As — new filename</strong>'
+                : '<strong>Name this resume</strong>',
+              input: 'text',
+              inputPlaceholder: 'Filename (leave blank to auto-name)',
+              inputAttributes: { maxlength: '60', autocapitalize: 'off', spellcheck: 'false' },
+              icon: 'question',
+              color: 'white',
+              width: COMPACT_SWAL_WIDTH,
+              customClass: COMPACT_SWAL_CLASS,
+              showCancelButton: true,
+              confirmButtonText: '<b>💾 Save</b>',
+              cancelButtonText: '<b>Cancel</b>',
+            })
+            if (!isConfirmed) return { saved: false, resume: current }
+            newTitle = String(labelInput || '').trim()
+          }
+          const response = await fetch(VAULT_RESUMES_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ title: newTitle, ...payload }),
           })
-          if (!isConfirmed) return false
-          label = String(labelInput || '').trim() || autoLabel(resumeData)
+          const data = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            throw new Error(data?.detail || `Save failed (HTTP ${response.status})`)
+          }
+          const resume = {
+            resumeId: String(data?.resume?.id || ''),
+            title: String(data?.resume?.title || newTitle || autoLabel(resumeData)),
+          }
+          if (resume.resumeId) setActiveResume(resume)
+          // Immediate context sync — GET /api/vault refreshes AuthContext's
+          // vault (buckets included) so Resume Storage renders the fresh count.
+          await refreshVault?.()
+          toast.success(`Saved ${resume.title}`)
+          return { saved: true, resume }
         }
 
-        setSaving(true)
-        const response = await fetch(VAULT_ARTIFACT_RESUME_ENDPOINT, {
-          method: 'POST',
+        // SAVE with an open file → atomic in-place overwrite (PUT) of the SAME
+        // resumeId — payload + updatedAt refresh, no duplicate clone, title
+        // preserved (renames ride the badge's inline rename / PATCH).
+        const response = await fetch(VAULT_RESUME_ENDPOINT(targetId), {
+          method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({
-            label,
-            template: template || 'classic',
-            resumeData,
-          }),
+          body: JSON.stringify(payload),
         })
         const data = await response.json().catch(() => ({}))
+        if (response.status === 404) {
+          throw new Error(
+            'This saved resume no longer exists — use Save As to create a fresh copy.'
+          )
+        }
         if (!response.ok) {
           throw new Error(data?.detail || `Save failed (HTTP ${response.status})`)
         }
-        // Immediate context sync — GET /api/vault refreshes AuthContext's
-        // vault (buckets included), so Resume Storage renders the fresh 1/10…
-        // badge with zero stale state.
+        const resume = {
+          resumeId: targetId,
+          title: String(data?.resume?.title || targetTitle || autoLabel(resumeData)),
+        }
+        setActiveResume(resume)
         await refreshVault?.()
-        toast.success('Resume saved to Vault')
-        return true
+        toast.success(`Saved ${resume.title}`)
+        return { saved: true, resume }
       } catch (error) {
         toast.error(error?.message || 'Could not save this resume to your Vault.')
-        return false
+        return { saved: false, resume: getActiveResume() }
       } finally {
         savingRef.current = false
         setSaving(false)

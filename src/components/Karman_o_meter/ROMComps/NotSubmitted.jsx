@@ -97,21 +97,54 @@ const NotSubmitted = (props) => {
               />
             </div>
 
-            <button
-              type='button'
-              onClick={props.onAnalyse}
-              disabled={processing}
-              className='mt-1 flex w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-semibold uppercase tracking-wider text-white shadow-lg shadow-emerald-950/50 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50'
-            >
-              {processing ? (
-                <>
-                  <span className='h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white' />
-                  Analysing…
-                </>
-              ) : (
-                'Analyse Resume'
-              )}
-            </button>
+            {/* Purification (Task 3) — adaptive wait: the CTA carries a live
+                elapsed-seconds counter while analysing; past 20s the status
+                flips to "Slow network detected" and Keep Waiting / Cancel
+                controls appear so high-latency-network users can let a dense
+                multi-track JD finish cleanly (Keep Waiting also removes the
+                150s safety backstop) or abort it themselves. */}
+            {(() => {
+              const slowNetwork = Boolean(props.jdWait?.slow) && !props.jdWait?.keepWaiting
+              return (
+                <div className='mt-1 flex w-full flex-col gap-2'>
+                  <button
+                    type='button'
+                    onClick={props.onAnalyse}
+                    disabled={processing}
+                    className='flex w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-semibold uppercase tracking-wider text-white shadow-lg shadow-emerald-950/50 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50'
+                  >
+                    {processing ? (
+                      <>
+                        <span className='h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white' />
+                        {slowNetwork
+                          ? `Slow network detected — still analysing (${props.jdWait.elapsed}s)...`
+                          : `Analysing…${props.jdWait ? ` (${props.jdWait.elapsed}s)` : ''}`}
+                      </>
+                    ) : (
+                      'Analyse Resume'
+                    )}
+                  </button>
+                  {processing && slowNetwork && (
+                    <div className='flex items-center justify-center gap-2'>
+                      <button
+                        type='button'
+                        onClick={props.onKeepWaiting}
+                        className='cursor-pointer rounded-full border border-emerald-400/50 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all hover:bg-emerald-500/35'
+                      >
+                        ⏳ Keep Waiting
+                      </button>
+                      <button
+                        type='button'
+                        onClick={props.onCancelJd}
+                        className='cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-200 transition-all hover:bg-rose-500/30'
+                      >
+                        ✕ Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
 
             <p className='text-center text-xs text-slate-500'>
               {prebuiltResume && !props.resumeFile
