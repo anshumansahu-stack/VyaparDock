@@ -17,6 +17,22 @@ import {
 import { sanitizeSkillTagList, capitalizeTag } from '../../utils/tagUtils'
 import { useGarudRequestsActive } from '../../../../utils/garudRequests'
 import { allowClick } from '../../../../utils/clickGuard'
+// Phase 2 (Task 4) — the shared Garud notification inbox: every refine-entry
+// contract warning (e.g. "The refined experiences text has 1 bullet(s)…")
+// pushed by EnhanceWithGarudMenu / OneLineDescriptionBox lands here as an
+// UNREAD drawer item instead of a blocking yellow toast.warn.
+import {
+  clearGarudNotifications,
+  dismissGarudNotification,
+  markGarudNotificationsRead,
+  useGarudNotifications,
+} from '../../../../utils/garudNotifications'
+
+const NOTE_TONE_STYLES = {
+  warn: 'border-amber-400/40 bg-amber-500/10 text-amber-100',
+  info: 'border-indigo-400/40 bg-indigo-500/10 text-indigo-100',
+  success: 'border-emerald-400/40 bg-emerald-500/10 text-emerald-100',
+}
 
 // NOTE: the "Integrate missing JD keywords" quick chip was deliberately
 // REMOVED — missing keywords/skills must be added by the user MANUALLY. Garud
@@ -89,6 +105,17 @@ const AICopilotBar = ({
   // component when aiDraftMeta.active flips, so the initializer runs exactly
   // at that moment with the current autoOpen value (no effects required).
   const [open, setOpen] = useState(() => Boolean(autoOpen))
+  // Phase 2 (Task 4) — the shared notification inbox (refine-entry contract
+  // warnings + any other Garud review notes) rides this drawer.
+  const { items: garudNotes, unreadCount: garudUnread } = useGarudNotifications()
+
+  // Opening the drawer marks every note read — the FAB badge silences while
+  // the items themselves stay listed until explicitly dismissed (the clean
+  // review-surface contract).
+  const toggleDrawer = () => {
+    if (!open) markGarudNotificationsRead()
+    setOpen((v) => !v)
+  }
   const [refining, setRefining] = useState(false)
   const [refineError, setRefineError] = useState(null)
   const [instruction, setInstruction] = useState('')
@@ -423,6 +450,8 @@ const AICopilotBar = ({
       // Block finalization: the draft, version history and staging pool all
       // stay intact — collapse the popover and jump to the earliest error
       // page (the stepper syncs its index from the route).
+      // Phase 2 (Task 4) — the drawer is EXPLICITLY closed (setOpen(false) →
+      // the drawer unmounts) BEFORE any navigation fires.
       setOpen(false)
       if (earliestStep) navigate(`/edit_resume/${earliestStep}`)
       return
@@ -440,6 +469,10 @@ const AICopilotBar = ({
     updatePending([])
     setAiDraftMeta((prev) => ({ ...prev, active: false }))
     setDraftHistory([])
+    // Phase 2 (Task 4) — "Approve & Finalize" EXPLICITLY closes the floating
+    // Garud drawer (setOpen(false) — the popover/drawer unmounts and its
+    // notification inbox state is retained in the shared store) BEFORE the
+    // navigation to the final view/print page fires.
     setOpen(false)
     toast.success('CV approved and finalized — review and export your PDF.')
     navigate('/edit_resume/view_form')
@@ -453,17 +486,18 @@ const AICopilotBar = ({
       {/* ---- Floating Garud trigger orb (bottom-right, never in flow) ---- */}
       <button
         type='button'
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleDrawer}
         aria-label='Garud — The VyaparBot'
         aria-expanded={open}
         title='Garud — The VyaparBot'
         className='no-print group fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-indigo-600 text-2xl shadow-2xl shadow-black/40 transition-all duration-200 ease-out hover:scale-105 active:scale-95 print:hidden'
       >
         <span aria-hidden='true'>🦅</span>
-        {/* Pulsing notification dot — lit ONLY while unreviewed items exist
-            (staged suggested skills or any [VERIFY] marker in the live form);
-            Garud silences it automatically once everything is reviewed. */}
-        {hasPendingReviews && (
+        {/* Pulsing notification dot — lit while unreviewed items exist
+            (staged suggested skills, any [VERIFY] marker in the live form,
+            pending Garud entries OR unread notification-inbox items — Phase
+            2); Garud silences it automatically once everything is reviewed. */}
+        {(hasPendingReviews || garudUnread > 0) && (
           <span className='pointer-events-none absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5' aria-hidden='true'>
             <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75' />
             <span className='relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-slate-950 bg-amber-400' />
@@ -508,6 +542,56 @@ const AICopilotBar = ({
               </button>
             </div>
           </div>
+
+          {/* ---- Phase 2 (Task 4) — Garud notification inbox: the refine-entry
+               contract warnings (e.g. "The refined experiences text has 1
+               bullet(s)…") + every other Garud review note land here as
+               dismissible items instead of blocking yellow toast.warn popups.
+               Opening the drawer already marked them read (badge silenced). ---- */}
+          {garudNotes.length > 0 && (
+            <div className='rounded-xl border border-white/10 bg-white/5 p-3'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <span className='text-[11px] font-bold uppercase tracking-widest text-white/50'>
+                  {`🔔 Garud Notes${garudUnread > 0 ? ` — ${garudUnread} new` : ` — ${garudNotes.length}`}`}
+                </span>
+                <button
+                  type='button'
+                  onClick={clearGarudNotifications}
+                  className='cursor-pointer rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold text-white/60 transition-all hover:bg-white/10 hover:text-white'
+                >
+                  ✕ Clear All
+                </button>
+              </div>
+              <div className='mt-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto no-scrollbar'>
+                {garudNotes.map((note) => (
+                  <div
+                    key={note.id}
+                    className={
+                      'flex items-start justify-between gap-2 rounded-lg border px-2.5 py-2 ' +
+                      (NOTE_TONE_STYLES[note.tone] || NOTE_TONE_STYLES.warn)
+                    }
+                  >
+                    <span className='min-w-0 flex-1'>
+                      <span className='block text-[11px] font-bold'>{note.title}</span>
+                      {note.body && (
+                        <span className='mt-0.5 block whitespace-pre-line text-[10px] leading-snug opacity-80'>
+                          {note.body}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type='button'
+                      onClick={() => dismissGarudNotification(note.id)}
+                      aria-label={`Dismiss note: ${note.title}`}
+                      className='shrink-0 cursor-pointer rounded-full border border-white/20 px-1.5 text-[10px] font-bold opacity-70 transition-all hover:opacity-100'
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Transparency & counterfeit warning banner — visible ONLY while
               unreviewed items exist; auto-silenced with a subtle green

@@ -12,7 +12,14 @@ import SkillPill from './ResultsComps/SkillPill'
 import ShareMenu from './ResultsComps/ShareMenu'
 import { copyTextToClipboard } from './ResultsComps/clipboard'
 import { GENERATE_RESUME_DRAFT_ENDPOINT } from '../../config'
-import { sanitizeUpstreamDetail, startJdProcessingRequest } from '../../utils/garudRequests'
+import {
+  notifyGarudFallback,
+  sanitizeUpstreamDetail,
+  startJdProcessingRequest,
+} from '../../utils/garudRequests'
+// Phase 2 (Task 2) — live elapsed/slow-buffer wait indicator for the
+// Enhance-CV Garud draft triggers below.
+import GarudWaitIndicator from '../common/GarudWaitIndicator'
 import { toast } from 'react-toastify'
 import {
   KARMAN_HANDOFF_STORAGE_KEY,
@@ -69,6 +76,11 @@ const KarmanResultsPage = () => {
   const [selectorOpen, setSelectorOpen] = useState(false)
   const [drafting, setDrafting] = useState(false)
   const [draftError, setDraftError] = useState(null)
+  // Phase 2 (Task 2) — live elapsed-seconds / slow-network wait state +
+  // Keep Waiting / Cancel controls shared by BOTH Enhance-CV draft triggers
+  // (handleAutoDraft + handleEnhanceManually).
+  const [draftWait, setDraftWait] = useState(null)
+  const draftControlsRef = useRef(null)
 
   // Phase 0 — "What-if" skill simulator: which missing skills the user is
   // hypothetically toggling ON (declared before the early redirect return
@@ -193,7 +205,9 @@ const KarmanResultsPage = () => {
       // Purification (Task 3) — adaptive wait: no hard 35s cutoff (the backend
       // auto-retries dense JDs with progressive 20s -> 35s -> 45s timeouts);
       // a 150s safety backstop still aborts a genuinely dead request.
-      const { promise: draftPromise } = startJdProcessingRequest(
+      // Phase 2 (Task 2) — live elapsed-seconds / slow-network timer state.
+      setDraftWait({ elapsed: 0, slow: false, keepWaiting: false })
+      const { promise: draftPromise, cancel, keepWaiting } = startJdProcessingRequest(
         GENERATE_RESUME_DRAFT_ENDPOINT,
         {
           method: 'POST',
@@ -205,8 +219,10 @@ const KarmanResultsPage = () => {
             matched_skills,
             missing_skills,
           }),
-        }
+        },
+        { onWait: setDraftWait }
       )
+      draftControlsRef.current = { cancel, keepWaiting }
       const response = await draftPromise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -216,11 +232,8 @@ const KarmanResultsPage = () => {
           sanitizeUpstreamDetail(data?.detail || data?.error, 'Resume draft generation failed')
         )
       }
-      // Purification — defensive: a fallback-flagged response (deterministic
-      // local mode) surfaces the same subtle info toast as QuickCraft.
-      if (data?.fallbackUsed === true) {
-        toast.info('Garud gateway was slow — matched your Vault using fast local mode')
-      }
+      // Phase 2 — SUBTLE fallback status (deterministic local mode took over).
+      notifyGarudFallback(data)
       // Same staging-pool + handoff channel as the Garud path — the ONLY
       // difference is the `manual: true` marker (silent hydration).
       const suggestedGroups = normalizeSuggestedSkillGroups(data?.suggested_skill_groups)
@@ -252,10 +265,16 @@ const KarmanResultsPage = () => {
       setSelectorOpen(false)
       navigate('/edit_resume')
     } catch (error) {
-      setDraftError(
-        error?.message || 'Something went wrong while preparing your CV for manual editing.'
-      )
+      if (error?.isJdCancelled) {
+        toast.info('Garud draft cancelled')
+      } else {
+        setDraftError(
+          error?.message || 'Something went wrong while preparing your CV for manual editing.'
+        )
+      }
     } finally {
+      draftControlsRef.current = null
+      setDraftWait(null)
       setDrafting(false)
     }
   }
@@ -279,7 +298,9 @@ const KarmanResultsPage = () => {
       // Purification (Task 3) — adaptive wait: no hard 35s cutoff (the backend
       // auto-retries dense JDs with progressive 20s -> 35s -> 45s timeouts);
       // a 150s safety backstop still aborts a genuinely dead request.
-      const { promise: draftPromise } = startJdProcessingRequest(
+      // Phase 2 (Task 2) — live elapsed-seconds / slow-network timer state.
+      setDraftWait({ elapsed: 0, slow: false, keepWaiting: false })
+      const { promise: draftPromise, cancel, keepWaiting } = startJdProcessingRequest(
         GENERATE_RESUME_DRAFT_ENDPOINT,
         {
           method: 'POST',
@@ -291,8 +312,10 @@ const KarmanResultsPage = () => {
             matched_skills,
             missing_skills,
           }),
-        }
+        },
+        { onWait: setDraftWait }
       )
+      draftControlsRef.current = { cancel, keepWaiting }
       const response = await draftPromise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -302,11 +325,8 @@ const KarmanResultsPage = () => {
           sanitizeUpstreamDetail(data?.detail || data?.error, 'Resume draft generation failed')
         )
       }
-      // Purification — defensive: a fallback-flagged response (deterministic
-      // local mode) surfaces the same subtle info toast as QuickCraft.
-      if (data?.fallbackUsed === true) {
-        toast.info('Garud gateway was slow — matched your Vault using fast local mode')
-      }
+      // Phase 2 — SUBTLE fallback status (deterministic local mode took over).
+      notifyGarudFallback(data)
       // Unverified missing-skill suggestions arrive in a separate semantic
       // staging pool — never inside draft.technicalskills (zero premature CV
       // injection). Persist them for the Garud popover review UI.
@@ -343,8 +363,14 @@ const KarmanResultsPage = () => {
       }
       navigate('/edit_resume')
     } catch (error) {
-      setDraftError(error?.message || 'Something went wrong while drafting your CV.')
+      if (error?.isJdCancelled) {
+        toast.info('Garud draft cancelled')
+      } else {
+        setDraftError(error?.message || 'Something went wrong while drafting your CV.')
+      }
     } finally {
+      draftControlsRef.current = null
+      setDraftWait(null)
       setDrafting(false)
     }
   }
@@ -621,6 +647,21 @@ const KarmanResultsPage = () => {
                 </span>
               </button>
             </div>
+
+            {/* Phase 2 (Task 2) — live elapsed-seconds counter + the
+                progressive "Slow network detected — retrying with Garud
+                (Ns)..." buffering state with Keep Waiting / Cancel controls
+                while either draft trigger is in flight. */}
+            {drafting && (
+              <div className='mt-4'>
+                <GarudWaitIndicator
+                  wait={draftWait}
+                  label='Garud is drafting your tailored CV…'
+                  onKeepWaiting={() => draftControlsRef.current?.keepWaiting?.()}
+                  onCancel={() => draftControlsRef.current?.cancel?.()}
+                />
+              </div>
+            )}
 
             {draftError && (
               <div className='animate-share-menu mt-4 rounded-2xl border border-rose-400/40 bg-rose-500/10 px-4 py-3'>

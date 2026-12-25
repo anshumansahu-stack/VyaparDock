@@ -10,105 +10,26 @@
 // is enforced by the workspace's add handler (toast) — the palette additionally
 // shows a lock hint until Personal Details is placed.
 import { QUICK_CRAFT_SECTIONS, SECTION_BUBBLE_STYLES, templateAllowsImage } from './canvasModel'
-import { allowClick } from '../../utils/clickGuard'
 
+// Phase 2 (Task 3) — the scattered inline Garud AI entry (the top "Garud AI —
+// JD Auto-Pick" card + its in-flight processing/wait state) is GONE from the
+// palette: the unified FLOATING Garud button (FloatingGarudDock — the same
+// 🦅 orb contract as /edit_resume) is the single Garud entry point on
+// /quick_craft, and it owns the progress ring + slow-buffer feedback.
 const QuickCraftPalette = ({
   bubblesBySection,
   canvas,
   template,
   highlightMissing,
-  garudProcessing,
-  garudWait,
-  onGarud,
-  onKeepWaiting,
-  onCancelGarud,
   onToggleBubble,
   onImageFile,
   onRemoveImage,
   imageInputRef,
 }) => {
   const gateOpen = (canvas.personalDetails || []).length > 0
-  // Purification (Task 3) — adaptive wait state: live elapsed-seconds counter
-  // while Garud processes; after 20s the card flips to the "Slow network
-  // detected" status and reveals Keep Waiting / Cancel so slow-connection
-  // users can let a long JD finish cleanly instead of failing prematurely.
-  const slowNetwork = Boolean(garudWait?.slow) && !garudWait?.keepWaiting
 
   return (
     <div className='flex h-full flex-col gap-3 overflow-y-auto no-scrollbar scroll-smooth pr-1'>
-      {/* FINAL v2.1 — top Garud AI bubble: opens the JD auto-pick modal; while
-          a JD is in flight it BECOMES the live processing card (spinner +
-          live elapsed timer; "Slow network detected — retrying with Garud
-          (Ns)..." past 20s with Keep Waiting / Cancel controls) and re-clicks
-          are locked until the selected bubbles populate the canvas. */}
-      {garudProcessing ? (
-        <div
-          role='status'
-          aria-live='polite'
-          className='flex w-full cursor-not-allowed flex-col gap-2 rounded-2xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-2.5 opacity-90'
-        >
-          <div className='flex items-center gap-2.5'>
-            <span className='h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-emerald-200/40 border-t-emerald-200' />
-            <span className='flex min-w-0 flex-col'>
-              <span className='text-xs font-bold text-emerald-100'>
-                {slowNetwork
-                  ? `Slow network detected — retrying with Garud (${garudWait.elapsed}s)...`
-                  : `Processing JD with Garud AI... (${garudWait?.elapsed ?? 0}s)`}
-              </span>
-              <span className='text-[10px] leading-snug text-emerald-200/60'>
-                {slowNetwork
-                  ? 'High-latency network — Garud is still working on your JD.'
-                  : 'Selecting your best-matching vault entries…'}
-              </span>
-            </span>
-          </div>
-          {slowNetwork && (
-            <div className='flex flex-wrap items-center gap-1.5'>
-              <button
-                type='button'
-                onClick={onKeepWaiting}
-                className='cursor-pointer rounded-full border border-emerald-300/50 bg-emerald-500/25 px-2.5 py-1 text-[10px] font-bold text-emerald-100 transition-all hover:bg-emerald-500/40'
-              >
-                ⏳ Keep Waiting
-              </button>
-              <button
-                type='button'
-                onClick={onCancelGarud}
-                className='cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[10px] font-bold text-rose-200 transition-all hover:bg-rose-500/30'
-              >
-                ✕ Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        /* Guardrail: the idle bubble is a real button — re-clicks open the modal. */
-        <button
-          type='button'
-          onClick={() => {
-            if (!allowClick('qc-garud')) return
-            onGarud()
-          }}
-          aria-label='Auto-pick vault entries with Garud AI'
-          className='flex w-full cursor-pointer items-center gap-2.5 rounded-2xl border border-emerald-400/40 bg-gradient-to-r from-emerald-500/20 via-slate-800/40 to-teal-500/15 px-3 py-2.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300/60 hover:bg-emerald-500/25'
-        >
-          <span className='shrink-0 text-lg' aria-hidden='true'>
-            ✨
-          </span>
-          <span className='flex flex-col'>
-            <span className='text-xs font-bold text-emerald-100'>
-              Garud AI — JD Auto-Pick
-            </span>
-            <span className='text-[10px] leading-snug text-emerald-200/60'>
-              Paste a JD (or pick a saved one) — Garud fills your canvas
-            </span>
-          </span>
-          <span className='ml-auto shrink-0 text-emerald-200/70' aria-hidden='true'>
-            ▸
-          </span>
-        </button>
-      )}
-
       {!gateOpen && (
         <div className='rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold leading-snug text-amber-100'>
           🔒 Tap <b>Personal Details</b> first to initialize your resume header

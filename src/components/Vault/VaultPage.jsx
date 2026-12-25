@@ -38,6 +38,11 @@ import ProjectIngestPanel from './ProjectIngestPanel'
 import ResumeStorageTab from './ResumeStorageTab'
 import VaultEnhanceButton from './VaultEnhanceButton'
 import OneLineDescriptionBox from '../common/OneLineDescriptionBox'
+// Phase 2 (Task 2/3) — the unified floating Garud button + notification
+// drawer (notifications-only here): the /vault Garud triggers (Enhance with
+// AI, Enhance One-Liner, Smart Ingestion) push their contract warnings +
+// fallback notes into its unread inbox instead of blocking yellow toasts.
+import FloatingGarudDock from '../common/FloatingGarudDock'
 import { useGarudRequestsActive } from '../../utils/garudRequests'
 import { allowClick } from '../../utils/clickGuard'
 
@@ -1127,6 +1132,12 @@ const VaultPage = () => {
           />
         )}
       </div>
+
+      {/* Phase 2 (Task 2/3) — the unified floating Garud button (the same 🦅
+          orb contract as /edit_resume + /quick_craft). Notifications-only on
+          /vault: the entry-enhancement + ingestion triggers' guardrail/
+          contract warnings and fallback notes land in its unread inbox. */}
+      <FloatingGarudDock />
     </div>
   )
 }

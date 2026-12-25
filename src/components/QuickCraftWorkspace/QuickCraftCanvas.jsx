@@ -39,8 +39,10 @@ const QuickCraftCanvas = ({
   onSaveResume,
   onSaveAsResume,
   savingResume,
+  // Phase 2 (Task 3) — garudBusy now ONLY locks the toolbar buttons while the
+  // floating Garud dock processes a JD; the inline "✨ Garud JD Auto-Pick"
+  // toolbar button is GONE (the floating 🦅 dock is the single entry point).
   garudBusy,
-  onGarud,
   onRemovePlaced,
   onRemoveAdded,
   onMovePlaced,
@@ -151,29 +153,6 @@ const QuickCraftCanvas = ({
           className='cursor-pointer rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-bold text-white/80 transition-all hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35'
         >
           ↷ Redo
-        </button>
-        <button
-          type='button'
-          onClick={() => {
-            if (!allowClick('qc-garud')) return
-            if (garudBusy) return
-            onGarud()
-          }}
-          aria-disabled={garudBusy ? 'true' : undefined}
-          title={garudBusy ? 'Wait for Garud AI to finish processing' : undefined}
-          className={
-            'whitespace-nowrap rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/35 ' +
-            (garudBusy ? `cursor-pointer ${lockedClasses}` : 'cursor-pointer')
-          }
-        >
-          {garudBusy ? (
-            <span className='inline-flex items-center gap-1.5'>
-              <span className='h-3 w-3 animate-spin rounded-full border-2 border-emerald-200/40 border-t-emerald-200' />
-              Garud AI…
-            </span>
-          ) : (
-            '✨ Garud JD Auto-Pick'
-          )}
         </button>
         <button
           type='button'

@@ -42,6 +42,8 @@ Deterministic, reproducible diagnostics — no LLM involved in scoring.
 - **Grounded tailoring:** every personal fact (employers, degrees, GPA, dates) must come from the uploaded resume — the model is forbidden from inventing experience. Experience bullets are rewritten with strong action verbs and measurable impact aligned to the JD.
 - **Bounded iterative refinement:** "Tell Garud what to refine" (plus 3 quick chips) applies surgical refinement instructions; a hard stop at **5 rounds** (`MAX_GARUD_ROUNDS`) prevents endless churn, with a Draft `v{N}` version stack and one-click Undo.
 - **Anti-hallucination `[VERIFY]` tags:** unverified skill suggestions land in a `Suggested Skills [VERIFY]` category and any inferred claim is tagged `[VERIFY]`. A live amber counter on the builder and the Garud FAB tracks them; **Approve & Finalize** recursively strips all markers only after explicit user review.
+- **Unified floating Garud dock (Phase 2):** the SAME 🦅 floating button + drawer serves every AI surface — `/edit_resume` (builder copilot), `/quick_craft` (the single JD Auto-Pick entry: the inline palette card + toolbar buttons are gone) and `/vault` (notification inbox for the entry-enhancement + ingestion triggers). While a request is in flight a **progress ring spins around the orb** with a live elapsed-seconds counter and the progressive *"Slow network detected — retrying with Garud (Ns)…"* buffering state (Keep Waiting / Cancel past 20s) on every trigger (Enhance CV, Enhance One-Liner, Vault enhance, Smart Ingestion, QuickCraft auto-pick).
+- **Notification inbox + zero dead-end fallbacks (Phase 2):** refine-entry contract warnings (e.g. bullet-count deviations), QuickCraft auto-pick backfill/skip notes and any other Garud review notes ride the drawer's **unread inbox** (pulsing FAB badge) instead of blocking yellow toasts — and when every AI gateway is exhausted the backend's deterministic local synthesis answers `fallbackUsed: true`, surfaced as one subtle info toast (*"🦅 Garud gateway was busy — this result came from fast local mode"*).
 
 ### 📄 Multi-Template ATS Builder & Vector PDF Export
 
@@ -119,7 +121,8 @@ AI_Resume_Analyser/
 │           ├── Home/                    # Landing page (Hero, Main/Secondary content)
 │           ├── Auth/                    # Google OAuth context, session cookie, CompletionRing
 │           ├── Vault/                   # Master Profile Vault editor + artifact storage tabs
-│           ├── QuickCraftWorkspace/     # Visual drag & drop CV builder + Garud JD auto-pick
+│           ├── QuickCraftWorkspace/     # Visual tap-to-drop CV builder + unified floating
+│           │                            #   Garud dock (JD auto-pick, Phase 2 Task 3)
 │           ├── Sandhaan/                # Phase 3B — VyaparSearch job-search workspace
 │           │   ├── SandhaanWorkspace.jsx#   2-column search UI (chips, feed, drawer, handoffs)
 │           │   ├── SkillPanel.jsx       #   "Skills That I Have" pill engine + library search
@@ -136,8 +139,8 @@ AI_Resume_Analyser/
 │           └── Create_Resume/           # Resume builder + Garud copilot
 │               ├── CreateResume.jsx     #   50/50 viewport-locked workspace, print routing
 │               ├── FormEntry/
-│               │   ├── FEComponents/    #   AICopilotBar (Garud FAB), GarudFieldButton,
-│               │   │                    #   Stepper, OutletComps (per-section forms)
+│               │   ├── FEComponents/    #   AICopilotBar (Garud FAB + notification drawer),
+│               │   │                    #   GarudFieldButton, Stepper, OutletComps
 │               │   └── aiDraftUtils.js  #   normalizeAiDraft, stripVerifyMarkers, countVerifyTokens
 │               ├── FormElements/        #   EntryFields, Containers, FormAuxiliaries
 │               ├── PagePreview/         #   Live A4 sheet

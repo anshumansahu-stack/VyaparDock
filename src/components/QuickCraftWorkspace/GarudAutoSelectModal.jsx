@@ -22,7 +22,16 @@ import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
 import { QUICKCRAFT_AUTOSELECT_ENDPOINT, VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
-import { sanitizeUpstreamDetail, startJdProcessingRequest } from '../../utils/garudRequests'
+import {
+  notifyGarudFallback,
+  sanitizeUpstreamDetail,
+  startJdProcessingRequest,
+} from '../../utils/garudRequests'
+// Phase 2 (Task 3) — the auto-pick result notes (guardrail warnings incl. the
+// blank-section / minimum-backfill notes, fallback flags) ride the floating
+// Garud dock's UNREAD notification inbox instead of blocking toast.warn
+// popups — users review & accept suggested bubbles cleanly from the drawer.
+import { pushGarudWarnings } from '../../utils/garudNotifications'
 
 const formatWhen = (value) => {
   const date = new Date(value)
@@ -165,18 +174,18 @@ const GarudAutoSelectModal = ({
       // Purification — zero dead-end guarantee: when EVERY upstream AI
       // gateway failed (502/timeout/empty after the backend's full provider
       // cascade), the deterministic local matcher still selected the Vault —
-      // surface a subtle info toast and render the items normally.
-      if (data?.fallbackUsed === true) {
-        toast.info('Garud gateway was slow — matched your Vault using fast local mode')
-      }
+      // Phase 2: the SHARED subtle fallback info toast + the items render
+      // normally.
+      notifyGarudFallback(data)
       // Hand the validated selection to the canvas (ONE undoable step). The
       // workspace's tiny "Garud auto-picked matching vault items" confirmation
-      // is the only success toast; only guardrail warnings ride toast.warn.
+      // is the only success toast. Phase 2 (Task 3) — the guardrail / minimum
+      // -backfill warnings (e.g. "Since the model returned blank for
+      // experiences…") ride the floating-Garud drawer's UNREAD inbox instead
+      // of blocking toast.warn popups — review & accept the suggested bubbles
+      // cleanly from there.
       onApply?.(data?.selectedIds || {})
-      const warnings = Array.isArray(data?.warnings)
-        ? data.warnings.filter((warning) => typeof warning === 'string')
-        : []
-      warnings.forEach((warning) => toast.warn(`⚠️ ${warning}`))
+      pushGarudWarnings(data?.warnings, 'Garud auto-pick notes')
       if (source === 'new') promptSaveNewJD(jd)
     } catch (fetchError) {
       // The modal is already closed — the outcome rides the workspace toasts.

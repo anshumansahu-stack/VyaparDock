@@ -1,4 +1,6 @@
 // FINAL v2.1 — shared "Garud AI request in flight" counter (guardrail 1).
+// Phase 2 — this module also owns the SUBTLE fallback toast contract
+// (notifyGarudFallback) shared by every Garud AI trigger surface.
 //
 // Every Garud AI call site (per-entry ✨ Enhance with Garud / ✨ Enhance
 // One-Liner refinements, README ingestion …) brackets its request with
@@ -9,6 +11,7 @@
 // counter + useSyncExternalStore) so it works across the whole component
 // tree without prop drilling or context rewiring.
 import { useSyncExternalStore } from 'react'
+import { toast } from 'react-toastify'
 
 let activeRequests = 0
 const listeners = new Set()
@@ -156,4 +159,22 @@ export const sanitizeUpstreamDetail = (
   return text.length > SANITIZED_DETAIL_MAX_CHARS
     ? `${text.slice(0, SANITIZED_DETAIL_MAX_CHARS - 3).trimEnd()}...`
     : text
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — the SUBTLE fallback-status toast (shared by EVERY Garud AI
+// trigger: Enhance CV, Enhance One-Liner, the Vault enhance buttons, project
+// ingestion and QuickCraft auto-pick). Every generative endpoint answers
+// 200 OK + `fallbackUsed: true` + `fallbackReason` when the backend's full
+// provider cascade was exhausted and the deterministic local synthesis took
+// over — this fires ONE calm info toast (never an error, never a blocking
+// yellow warning) so the user knows the result came from fast local mode.
+// ---------------------------------------------------------------------------
+export const GARUD_FALLBACK_TOAST =
+  '🦅 Garud gateway was busy — this result came from fast local mode'
+
+export const notifyGarudFallback = (data) => {
+  if (data && data.fallbackUsed === true) {
+    toast.info(GARUD_FALLBACK_TOAST, { toastId: 'garud-fallback' })
+  }
 }

@@ -4,12 +4,13 @@
 // ✨ Enhance One-Liner button. The button POSTs the entry to
 // /api/resume/refine-entry (mode 'enhance_oneliner' — the backend's
 // deterministic zero-hallucination guardrails sharpen phrasing/clarity in
-// 1-2 crisp lines without inventing facts or numbers), shows a spinner while
-// in flight, surfaces guardrail warnings via toast.warn, and reveals a subtle
-// ↩ Undo link (bounded 5-step per-field stack) once an enhancement has been
-// applied. Wired into Positions of Responsibility + Achievements &
-// Certifications across /create_resume AND /vault (User Info tab) so both
-// pages share the identical UX.
+// 1-2 crisp lines without inventing facts or numbers), shows a spinner +
+// live elapsed/slow-buffer wait indicator while in flight, surfaces guardrail
+// warnings in the shared floating-Garud notification inbox (Phase 2 — no more
+// toast.warn popups), and reveals a subtle ↩ Undo link (bounded 5-step
+// per-field stack) once an enhancement has been applied. Wired into Positions
+// of Responsibility + Achievements & Certifications across /edit_resume AND
+// /vault (User Info tab) so both pages share the identical UX.
 //
 // Two wiring modes, one component — the consumer owns EVERY field write
 // through onRefined(patch), so aiStatus flips + any draft persistence stay
@@ -19,13 +20,23 @@
 //     methods (setValue).
 //   • Controlled mode (/vault) — pass value + onChange backed by the draft
 //     state (setEntryField) plus getEntry/onRefined.
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Controller } from 'react-hook-form'
 import { toast } from 'react-toastify'
 import FormError from '../Create_Resume/FormElements/FormAuxiliaries/FormError'
 import { REFINE_ENTRY_ENDPOINT } from '../../config'
-import { beginGarudRequest, endGarudRequest } from '../../utils/garudRequests'
+import {
+  beginGarudRequest,
+  endGarudRequest,
+  notifyGarudFallback,
+  startJdProcessingRequest,
+} from '../../utils/garudRequests'
 import { allowClick } from '../../utils/clickGuard'
+// Phase 2 (Task 2/4) — live elapsed/slow-buffer wait indicator + the shared
+// notification inbox (contract warnings become unread Garud-drawer items
+// instead of blocking yellow toast.warn popups) — in /edit_resume AND /vault.
+import GarudWaitIndicator from './GarudWaitIndicator'
+import { pushGarudWarnings } from '../../utils/garudNotifications'
 
 const MAX_HISTORY = 5
 
@@ -85,6 +96,10 @@ const OneLineDescriptionBox = ({
   // Per-INSTANCE spam-guard key (each entry's box is its own click window) —
   // useId is the purity-safe, stable per-instance primitive.
   const guardKey = useId()
+  // Phase 2 (Task 2) — live elapsed-seconds / slow-network wait state +
+  // Keep Waiting / Cancel controls for the in-flight refine request.
+  const [wait, setWait] = useState(null)
+  const controlsRef = useRef(null)
 
   const isRhf = Boolean(item && control)
 
@@ -97,16 +112,25 @@ const OneLineDescriptionBox = ({
     // Guardrail 1 — the shared counter locks Save/Finalize/PDF app-wide
     // (/create_resume + /vault) while ANY Garud enhancement is in flight.
     beginGarudRequest()
+    // Phase 2 (Task 2) — ADAPTIVE wait: live elapsed counter + the progressive
+    // "Slow network detected — retrying with Garud (Ns)…" state past 20s.
+    setWait({ elapsed: 0, slow: false, keepWaiting: false })
     try {
-      const response = await fetch(REFINE_ENTRY_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          section: apiSection,
-          mode: 'enhance_oneliner',
-          entry: toApiEntry(entry),
-        }),
-      })
+      const { promise, cancel, keepWaiting } = startJdProcessingRequest(
+        REFINE_ENTRY_ENDPOINT,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            section: apiSection,
+            mode: 'enhance_oneliner',
+            entry: toApiEntry(entry),
+          }),
+        },
+        { onWait: setWait }
+      )
+      controlsRef.current = { cancel, keepWaiting }
+      const response = await promise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         throw new Error(data?.detail || `Enhancement failed (HTTP ${response.status})`)
@@ -128,13 +152,20 @@ const OneLineDescriptionBox = ({
       setPast((prev) => [...prev, previous].slice(-MAX_HISTORY))
       onRefined?.(patch)
       toast.success('✨ Garud sharpened this entry into a crisp one-liner')
-      const warnings = Array.isArray(data?.warnings)
-        ? data.warnings.filter((warning) => typeof warning === 'string')
-        : []
-      warnings.forEach((warning) => toast.warn(`⚠️ ${warning}`))
+      // Phase 2 — SUBTLE fallback status (deterministic local mode took over).
+      notifyGarudFallback(data)
+      // Phase 2 (Task 4) — contract warnings ride the floating-Garud
+      // notification drawer as unread items (no blocking yellow toasts).
+      pushGarudWarnings(data?.warnings, `Garud one-liner notes — ${apiSection}`)
     } catch (error) {
-      toast.error(error?.message || 'Something went wrong while enhancing this entry.')
+      if (error?.isJdCancelled) {
+        toast.info('Garud enhancement cancelled')
+      } else {
+        toast.error(error?.message || 'Something went wrong while enhancing this entry.')
+      }
     } finally {
+      controlsRef.current = null
+      setWait(null)
       endGarudRequest()
       setBusy(false)
     }
@@ -220,6 +251,16 @@ const OneLineDescriptionBox = ({
           )}
         </div>
       </div>
+      {/* Phase 2 (Task 2) — live elapsed/slow-buffer indicator under the box
+          while the one-liner enhancement is in flight (renders nothing idle). */}
+      {busy && (
+        <GarudWaitIndicator
+          wait={wait}
+          label='Sharpening this entry with Garud…'
+          onKeepWaiting={() => controlsRef.current?.keepWaiting?.()}
+          onCancel={() => controlsRef.current?.cancel?.()}
+        />
+      )}
     </div>
   )
 }

@@ -1,3 +1,31 @@
+[2026-12-25] - Frontend: Phase 2 — Unified Floating Garud Dock, Live Slow-Buffer Timers & Notification-Inbox Contract Warnings
+
+• Files Deleted:
+	• None
+• Files Created:
+	• src/utils/garudNotifications.js
+	• src/components/common/GarudWaitIndicator.jsx
+	• src/components/common/FloatingGarudDock.jsx
+• Files Modified:
+	• src/utils/garudRequests.js
+	• src/components/common/OneLineDescriptionBox.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/AICopilotBar.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/EnhanceWithGarudMenu.jsx
+	• src/components/Vault/VaultEnhanceButton.jsx
+	• src/components/Vault/ProjectIngestPanel.jsx
+	• src/components/Vault/VaultPage.jsx
+	• src/components/Karman_o_meter/KarmanResultsPage.jsx
+	• src/components/QuickCraftWorkspace/QuickCraftWorkspace.jsx
+	• src/components/QuickCraftWorkspace/QuickCraftPalette.jsx
+	• src/components/QuickCraftWorkspace/QuickCraftCanvas.jsx
+	• src/components/QuickCraftWorkspace/GarudAutoSelectModal.jsx
+	• README.md
+• Changes Made:
+	• **Task 2 — live elapsed / slow-buffer timer + fallback status on EVERY AI trigger:** new shared `GarudWaitIndicator.jsx` renders the `startJdProcessingRequest` onWait ticker state — spinner + live "(Ns)" elapsed counter, flipping past 20s to the amber *"Slow network detected — retrying with Garud (Ns)..."* buffering state with ⏳ Keep Waiting / ✕ Cancel controls. Wired into: Enhance CV (`KarmanResultsPage` — BOTH the "Enhance using Garud" auto-draft AND the "Edit Manually in Builder" draft path, inside the selector modal), Enhance One-Liner (`OneLineDescriptionBox` — /edit_resume AND /vault), the Vault "✨ Enhance with AI" buttons (`VaultEnhanceButton`), the /vault Smart Ingestion panel (`ProjectIngestPanel`) and the QuickCraft floating dock. `garudRequests.js` gained the shared subtle fallback toast `notifyGarudFallback(data)` ("🦅 Garud gateway was busy — this result came from fast local mode") fired on every `fallbackUsed: true` response; user-cancelled requests now toast calmly instead of erroring.
+	• **Task 3 — QuickCraft Garud consolidated into the unified floating button:** new reusable `FloatingGarudDock.jsx` (the SAME 🦅 orb + glassmorphic drawer contract as /edit_resume's AICopilotBar) is mounted on /quick_craft as the single Garud entry point — the palette's top "Garud AI — JD Auto-Pick" card (incl. its in-flight processing/wait state) and the toolbar "✨ Garud JD Auto-Pick" button are REMOVED. The Enter-JD modal (`GarudAutoSelectModal`) stays intact (dock button opens it; the once-per-entry auto-open latch is unchanged). On JD confirmation a **progress ring spins around the floating orb** (teal; amber in the slow state) with the status pill carrying the live elapsed timer + Keep Waiting / Cancel slow-buffer feedback. The auto-pick result notes that used to fire blocking toasts — blank-section / minimum-backfill warnings ("Since the model returned blank for experiences…"), skip/gate notices, fallback flags — now light the dock's **unread notification badge** and live in the drawer inbox for clean review (suggested bubbles stay tap-removable on the canvas); the one tiny success toast remains.
+	• **Task 4 — Garud contract warnings moved into the floating drawer:** new shared `garudNotifications.js` store (module array + `useSyncExternalStore`, bounded 20 items — the garudRequests.js pattern). `AICopilotBar` (/edit_resume) gained a "🔔 Garud Notes" inbox section (tone-coloured dismissible items + Clear All) and its FAB badge now also counts unread notes; opening the drawer marks them read. `EnhanceWithGarudMenu` + `OneLineDescriptionBox` (+ `VaultEnhanceButton`) push their refine-entry contract warnings (e.g. "The refined experiences text has 1 bullet(s)…") via `pushGarudWarnings` INSTEAD of `toast.warn` popups. "Approve & Finalize" explicitly closes the drawer (`setOpen(false)`) BEFORE navigating to `/edit_resume/view_form` (both the validated and the broken-pages branches). `/vault` also mounts the dock (notifications-only) so the shared triggers' warnings always have a home.
+	• **Verification:** `npm run build` exit 0 · `npx eslint` on ALL 15 modified/created source files exit 0 (zero warnings) · backend `pipeline/test.py` Steps 1–25 exit 0 in vyapardock_env (new Step 25 asserts the 502/empty-response failover + deterministic `fallbackUsed` fallback on refine-entry and projects/ingest; see the backend CHANGELOG).
+
 [2026-12-24] - Frontend: Phase 1 — 60-char Organisation Cap, organisationalEmail, /edit_resume Route Rename & Strict POR Date Contract
 
 • Files Deleted:

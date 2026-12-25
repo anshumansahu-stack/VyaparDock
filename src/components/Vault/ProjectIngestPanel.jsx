@@ -22,8 +22,16 @@ import { useId, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { PROJECT_INGEST_ENDPOINT } from '../../config'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils.js'
-import { beginGarudRequest, endGarudRequest } from '../../utils/garudRequests'
+import {
+  beginGarudRequest,
+  endGarudRequest,
+  notifyGarudFallback,
+  startJdProcessingRequest,
+} from '../../utils/garudRequests'
 import { allowClick } from '../../utils/clickGuard'
+// Phase 2 (Task 2) — live elapsed/slow-buffer wait indicator for the
+// README/proof ingestion request.
+import GarudWaitIndicator from '../common/GarudWaitIndicator'
 
 // Client-side proof URL validation — mirrors the backend's ^https?:// gate.
 const isValidHttpUrl = (value) => /^https?:\/\/\S+/i.test(String(value || '').trim())
@@ -58,6 +66,10 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
   const [result, setResult] = useState(null)
   const [urlError, setUrlError] = useState('')
   const fileInputRef = useRef(null)
+  // Phase 2 (Task 2) — live elapsed-seconds / slow-network wait state +
+  // Keep Waiting / Cancel controls for the in-flight ingestion request.
+  const [wait, setWait] = useState(null)
+  const ingestControlsRef = useRef(null)
   // Per-INSTANCE spam-guard key (each project card's panel is its own window) —
   // useId is the purity-safe, stable per-instance primitive.
   const guardKey = useId()
@@ -168,25 +180,37 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
     setAnalyzing(true)
     // Guardrail 1 — Save Vault stays locked while the README ingestion runs.
     beginGarudRequest()
+    // Phase 2 (Task 2) — ADAPTIVE wait: live elapsed counter + the progressive
+    // "Slow network detected — retrying with Garud (Ns)…" state past 20s.
+    setWait({ elapsed: 0, slow: false, keepWaiting: false })
     try {
       if (notes && projectType === 'technical') onChange('sourceNotes', notes)
-      const response = await fetch(PROJECT_INGEST_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectType,
-          title: project.projecttitle || '',
-          rawText: notes,
-          proofUrl: trimmedUrl,
-          existingSkills,
-        }),
-      })
+      const { promise, cancel, keepWaiting } = startJdProcessingRequest(
+        PROJECT_INGEST_ENDPOINT,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectType,
+            title: project.projecttitle || '',
+            rawText: notes,
+            proofUrl: trimmedUrl,
+            existingSkills,
+          }),
+        },
+        { onWait: setWait }
+      )
+      ingestControlsRef.current = { cancel, keepWaiting }
+      const response = await promise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         throw new Error(data?.detail || `Ingestion failed (HTTP ${response.status})`)
       }
       setResult(data)
       appendBullets(data?.bullets || [])
+      // Phase 2 — SUBTLE fallback status: the backend's deterministic local
+      // synthesis took over (gateway exhausted) → one calm info toast.
+      notifyGarudFallback(data)
       // FINAL v2 polish — surface the explicitly-stated README title/timeline
       // in the EMPTY project fields (never overwriting user data).
       autoFillExtractedMetadata(data)
@@ -197,9 +221,15 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
             : ''),
       )
     } catch (error) {
-      toast.error(error?.message || 'Garud ingestion failed')
+      if (error?.isJdCancelled) {
+        toast.info('Garud ingestion cancelled')
+      } else {
+        toast.error(error?.message || 'Garud ingestion failed')
+      }
       console.error('[Vault] Project ingest failed:', error)
     } finally {
+      ingestControlsRef.current = null
+      setWait(null)
       endGarudRequest()
       setAnalyzing(false)
     }
@@ -337,6 +367,17 @@ const ProjectIngestPanel = ({ project, onChange, existingSkills = [] }) => {
           analyzeLabel
         )}
       </button>
+
+      {/* Phase 2 (Task 2) — live elapsed/slow-buffer indicator while the
+          ingestion runs (renders nothing idle). */}
+      {analyzing && (
+        <GarudWaitIndicator
+          wait={wait}
+          label='Analyzing with Garud…'
+          onKeepWaiting={() => ingestControlsRef.current?.keepWaiting?.()}
+          onCancel={() => ingestControlsRef.current?.cancel?.()}
+        />
+      )}
 
       {/* Reviewable results — bullets were appended above; skills as chips */}
       {result && (

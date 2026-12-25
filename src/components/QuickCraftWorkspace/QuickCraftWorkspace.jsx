@@ -3,7 +3,16 @@
 // click removes, live counters, 8 section colors) + 2/3 live A4 canvas (real
 // v1 Page/DataContext preview with smooth internal scrolling) with the
 // toolbar (page-overflow badge, 3-template selector, bounded 5-step
-// undo/redo, Garud JD auto-pick, Clear Canvas, Proceed-to-Editor handoff).
+// undo/redo, Clear Canvas, Proceed-to-Editor handoff).
+// Phase 2 (Task 3) — ALL inline/scattered Garud AI entries (the palette's top
+// "Garud AI — JD Auto-Pick" card + the toolbar Garud button) are REPLACED by
+// the unified FLOATING Garud button (FloatingGarudDock — the same 🦅 orb +
+// drawer contract as /edit_resume): the dock opens the (intact) Enter-JD
+// modal, spins a progress ring around the orb while the JD processes (with
+// the live elapsed timer + "Slow network detected" slow-buffer feedback), and
+// its drawer hosts the unread notification inbox where auto-pick results
+// (blank-section backfills, skips, fallback notes) are reviewed instead of
+// firing blocking minimum-threshold toasts.
 // The handoff writes the assembled canonical create_resume draft (+ template +
 // optional single image) to the one-time QuickCraft storage channel that
 // CreateResume consumes on mount — the stale "Load previous progress?" dialog
@@ -36,6 +45,11 @@ import {
 import GarudAutoSelectModal from './GarudAutoSelectModal'
 import QuickCraftCanvas from './QuickCraftCanvas'
 import QuickCraftPalette from './QuickCraftPalette'
+// Phase 2 (Task 3) — the unified floating Garud button + notification drawer
+// (the single Garud entry point on /quick_craft) + the shared notification
+// inbox store (auto-pick results ride it instead of blocking toasts).
+import FloatingGarudDock from '../common/FloatingGarudDock'
+import { pushGarudNotification } from '../../utils/garudNotifications'
 
 const PAGE_CLASS =
   'min-h-[calc(100vh-5rem)] w-full bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]'
@@ -73,14 +87,14 @@ const QuickCraftWorkspace = () => {
   const [template, setTemplate] = useState('classic')
   const [garudOpen, setGarudOpen] = useState(false)
   // FINAL v2.1 — in-flight auto-select flag: while a JD is being processed the
-  // top Garud AI bubble (left column) carries the spinner + status and every
-  // Garud re-entry point (bubble + toolbar) is locked until the selection
+  // FLOATING Garud dock (Phase 2 Task 3) carries the progress ring + status
+  // pill and every Garud re-entry point is locked until the selection
   // populates the canvas.
   const [garudProcessing, setGarudProcessing] = useState(false)
   // Purification (Task 3) — adaptive wait state for the in-flight Garud JD
   // request: the modal owns the request (startJdProcessingRequest) and reports
-  // { elapsed, slow, keepWaiting } every second; the palette's Garud card
-  // renders the live counter + Keep Waiting / Cancel controls after 20s.
+  // { elapsed, slow, keepWaiting } every second; the floating dock renders the
+  // live counter ring/pill + Keep Waiting / Cancel controls after 20s.
   const [garudWait, setGarudWait] = useState(null)
   const garudControlsRef = useRef(null)
   const openGarudModal = () => {
@@ -391,16 +405,26 @@ const QuickCraftWorkspace = () => {
       }
     }
     if (gateBlocked) {
-      toast.warning('Tap Personal Details first to initialize your resume header', {
-        toastId: 'qc-gate',
+      // Phase 2 (Task 3) — the gate notice rides the floating-Garud drawer's
+      // unread inbox instead of a blocking toast.
+      pushGarudNotification({
+        title: 'Garud auto-pick — Personal Details gate',
+        body: 'Tap Personal Details first to initialize your resume header — the skipped selections stay in the drawer for review.',
+        tone: 'warn',
       })
     }
     if (added) commit(next)
     // FINAL v2.1 — the ONE tiny confirmation toast (the giant matchSummary
     // paragraph toast is gone from the modal; the populated canvas speaks for
-    // itself — guardrail warnings still ride toast.warn).
+    // itself). Phase 2 (Task 3) — the skip/gate notes ride the drawer inbox.
     if (added) toast.success('Garud auto-picked matching vault items')
-    if (skipped) toast.info(`${skipped} selected entr(y/ies) skipped (caps / gate / already placed)`)
+    if (skipped) {
+      pushGarudNotification({
+        title: `Garud auto-pick — ${skipped} entr(y/ies) skipped`,
+        body: 'Section caps, the Personal Details gate or already-placed entries blocked them — review the canvas; tap a placed bubble to remove it.',
+        tone: 'info',
+      })
+    }
   }, [canvas, allById, commit])
 
   const clearCanvas = () => {
@@ -568,11 +592,6 @@ const QuickCraftWorkspace = () => {
             canvas={canvas}
             template={template}
             highlightMissing={highlightMissing}
-            garudProcessing={garudProcessing}
-            garudWait={garudWait}
-            onGarud={openGarudModal}
-            onKeepWaiting={handleKeepWaiting}
-            onCancelGarud={handleCancelGarud}
             onToggleBubble={toggleBubble}
             onImageFile={handleImageFile}
             onRemoveImage={removeImage}
@@ -605,7 +624,6 @@ const QuickCraftWorkspace = () => {
             onSaveAsResume={handleSaveAsResume}
             savingResume={savingResume}
             garudBusy={garudProcessing}
-            onGarud={openGarudModal}
             onRemovePlaced={removePlaced}
             onRemoveAdded={removeAdded}
             onMovePlaced={movePlaced}
@@ -613,7 +631,23 @@ const QuickCraftWorkspace = () => {
         </main>
       </div>
 
-      {/* ✨ Garud JD Auto-Pick modal (auto-opens once on entry; re-openable) */}
+      {/* Phase 2 (Task 3) — the unified FLOATING Garud button + drawer: the
+          single Garud entry point on /quick_craft. The progress ring spins
+          around the orb while the JD processes (live elapsed timer + the
+          "Slow network detected — retrying with Garud (Ns)..." slow-buffer
+          state with Keep Waiting / Cancel past 20s); the drawer hosts the
+          JD Auto-Pick trigger + the unread notification inbox. */}
+      <FloatingGarudDock
+        processing={garudProcessing}
+        wait={garudWait}
+        onKeepWaiting={handleKeepWaiting}
+        onCancel={handleCancelGarud}
+        onAutoPick={openGarudModal}
+        autoPickHint='Paste a JD (or pick a saved one) — Garud fills your canvas with the best-matching vault entries.'
+      />
+
+      {/* ✨ Garud JD Auto-Pick modal (auto-opens once on entry; re-openable
+          from the floating Garud dock — Phase 2 Task 3). */}
       <GarudAutoSelectModal
         open={garudOpen}
         onClose={() => setGarudOpen(false)}
