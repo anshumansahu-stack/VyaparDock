@@ -57,7 +57,16 @@ Deterministic, reproducible diagnostics — no LLM involved in scoring.
   | **Executive Minimal** | Editorial serif name + Inter body · airy 1px rules | Experience & skills-forward |
 
 - **True selectable-text vector PDF:** export uses a native `window.print()` pipeline (no html2pdf/rasterization) with a zero-margin `@page` and a full-bleed `.papertoprint` A4 sheet — exported PDFs contain 100% selectable, OCR/ATS-parseable vector type at full scale.
-- **1-click Zero-Upload Re-Audit:** from `/edit_resume/view_form` (Phase 1 rename — the legacy `/create_resume` redirects here), the live form state is serialized to text (`utils/serializeResume.js`) and POSTed directly as `resume_text` to `/analyse` — either against the **Old JD** (instant re-score) or a **New JD** (pre-loaded draft, refresh-safe via sessionStorage).
+- **1-click Zero-Upload Re-Audit:** from `/edit_resume/view_form` (Phase 1 rename — the legacy `/create_resume` redirects here), the live form state is serialized to text (`utils/serializeResume.js`) and POSTed directly as `resume_text` to `/analyse` — either against the **Old JD** (instant re-score) or a **New JD** (pre-loaded draft, refresh-safe via sessionStorage). The action bar is Phase 3-clean: **Download PDF ↓** · **💾 Save Resume to Vault** · **＋ New Save in Vault** (both save buttons share one hook instance — they lock together with an inline spinner while any save is in flight).
+
+### 🗄️ Master Profile Vault & Storage Governance (Phase 3)
+
+- **Five-tab hub:** User Info · 📄 Resume Storage · ✉️ Cover Letters · 💼 JD Storage · 📌 **Saved Jobs** (Sandhaan's one-click job saves land in the dedicated `savedJobs` bucket with 🔗 Apply + 🎯 Karman / ⚡ QuickCraft handoffs).
+- **Atomic file-like resumes:** every saved resume is ONE unit (stable `resumeId` + editable filename + isolated payload). "Save Resume to Vault" overwrites the open file IN PLACE; "＋ New Save in Vault" creates an independent copy. Deleting one unit is a surgical MongoDB `$pull` — siblings and the profile are structurally untouched, and every delete rides a compact "Delete Resume?" / "Delete JD?" / "Delete Job?" confirmation.
+- **Storage capacity, parameterized:** a per-user `maxStorageLimit` (default **10**, hard ceiling **20** for future premium tiers) drives the shared `StorageCapacityBar` on every storage surface — exact slot usage + fill percentage ("4 / 10 slots used (40% Full)") with an emerald → amber → rose fill bar. "New Save in Vault" is explicitly refused at the cap (no silent FIFO overwrites); in-place saves stay allowed.
+- **Unique save names + redundant-payload guards:** save names are case-insensitively unique (duplicate names are rejected with a clear warning on create AND inline rename), and creating a copy of an identical snapshot (same payload + template) asks for confirmation first.
+- **Bulk Clear-Storage:** a prominent orange 🧹 button headlines Resume Storage / JD Storage / Saved Jobs — gated by a strict SweetAlert2 warning naming the exact count — and empties EXACTLY one bucket per click (profile + the other buckets are never touched).
+- **5-across resume grid:** Resume Storage renders a `lg:grid-cols-5` grid (5 × 2 rows for the full cap) with fluid, ResizeObserver-scaled A4 thumbnails — the 4th/5th card never overflows horizontally.
 
 ---
 
@@ -120,7 +129,9 @@ AI_Resume_Analyser/
 │       └── components/
 │           ├── Home/                    # Landing page (Hero, Main/Secondary content)
 │           ├── Auth/                    # Google OAuth context, session cookie, CompletionRing
-│           ├── Vault/                   # Master Profile Vault editor + artifact storage tabs
+│           ├── Vault/                   # Master Profile Vault editor + 5 storage tabs
+│           │                            #   (resumes / cover letters / JDs / jobs) with
+│           │                            #   capacity bars + Clear Storage (Phase 3)
 │           ├── QuickCraftWorkspace/     # Visual tap-to-drop CV builder + unified floating
 │           │                            #   Garud dock (JD auto-pick, Phase 2 Task 3)
 │           ├── Sandhaan/                # Phase 3B — VyaparSearch job-search workspace
@@ -153,7 +164,8 @@ AI_Resume_Analyser/
     ├── database.py                      # Lazy async motor singleton (503-degrades without MONGODB_URI)
     ├── auth_session.py / auth_routes.py # Google OAuth + HS256 session cookie surface
     ├── auth_vault_schemas.py            # Pydantic contracts (vault, artifacts, ingest, refine)
-    ├── vault_store.py / vault_routes.py # Master Profile Vault + 10-slot artifact buckets
+    ├── vault_store.py / vault_routes.py # Master Profile Vault + artifact buckets under the
+│                                    #   per-user maxStorageLimit (default 10 / ceiling 20)
     ├── resume_routes.py                 # POST /api/resume/refine-entry
     ├── sandhaan_routes.py               # Phase 3A/3B — profile-skills, skills library/normalize,
     │                                    # job search, one-click save-jd

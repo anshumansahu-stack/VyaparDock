@@ -9,7 +9,7 @@
 // top action bar; QuickCraft's toolbar buttons use the same hook. The
 // backend enforces the max-10 newest-first cap (creates on a full bucket are
 // rejected with an actionable 409 — never a silent FIFO eviction).
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { DataContext } from '../../DataContext'
 import { useSaveResumeToVault } from '../../../Vault/useSaveResumeToVault'
 import { deriveSectionOrder } from '../../../QuickCraftWorkspace/canvasModel'
@@ -50,7 +50,7 @@ const SaveToVaultButton = ({ className = '' }) => {
       title={
         garudAiBusy
           ? 'Wait for Garud AI to finish processing'
-          : 'Save this resume — with an open file it updates that exact unit in place; otherwise you name a new file (Max 10)'
+          : 'Save this resume — with an open file it updates that exact unit in place; otherwise you name a new file (per-user storage cap)'
       }
       className={
         'inline-flex h-10 items-center gap-2 rounded-full border border-purple-300/50 bg-purple-500/25 px-4 text-xs md:text-sm font-semibold text-purple-100 shadow-md shadow-purple-950/30 transition-all duration-200 ease-out hover:bg-purple-500/40 hover:text-white ' +
@@ -65,7 +65,8 @@ const SaveToVaultButton = ({ className = '' }) => {
           Saving…
         </>
       ) : (
-        '💾 Save Resume'
+        // Phase 3 (Task 5) — renamed from "💾 Save Resume".
+        '💾 Save Resume to Vault'
       )}
     </button>
   )
@@ -94,7 +95,7 @@ export const SaveAsToVaultButton = ({ className = '' }) => {
       title={
         garudAiBusy
           ? 'Wait for Garud AI to finish processing'
-          : 'Save a brand-new independent copy (new filename + new resumeId)'
+          : 'Create a brand-new independent copy (new filename + new resumeId)'
       }
       className={
         'inline-flex h-10 items-center gap-2 rounded-full border border-purple-300/35 bg-purple-500/10 px-4 text-xs md:text-sm font-semibold text-purple-200/90 transition-all duration-200 ease-out hover:bg-purple-500/25 hover:text-purple-100 ' +
@@ -103,8 +104,95 @@ export const SaveAsToVaultButton = ({ className = '' }) => {
         className
       }
     >
-      ⧉ Save As
+      {/* Phase 3 (Task 5) — renamed from "⧉ Save As". */}
+      ＋ New Save in Vault
     </button>
+  )
+}
+
+// Phase 3 (Task 5) — the /view_form action-bar pair: ONE shared hook
+// instance so BOTH buttons lock together (inline spinner on the pressed
+// action) while any save — especially the "New Save in Vault" POST — is in
+// flight. The Stepper keeps the two independent button components above.
+export const ViewFormSaveActions = ({ className = '' }) => {
+  const { methods, selectedTemplate } = useContext(DataContext) || {}
+  const { saveResume, saving } = useSaveResumeToVault()
+  const garudAiBusy = useGarudRequestsActive()
+  const locked = saving || garudAiBusy
+  // Which action is in flight (the inline spinner target).
+  const [pressed, setPressed] = useState('')
+
+  const run = (mode, actionKey, clickKey) => async () => {
+    if (!allowClick(clickKey)) return
+    if (locked) return
+    setPressed(actionKey)
+    try {
+      await saveResume({ ...builderSavePayload(methods, selectedTemplate), mode })
+    } finally {
+      setPressed('')
+    }
+  }
+
+  const saveHandler = run('save', 'save', 'builder-save')
+  const newSaveHandler = run('save-as', 'new', 'builder-save-as')
+  const buttonBase =
+    'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-xs md:text-sm font-semibold shadow-md shadow-purple-950/30 transition-all duration-200 ease-out '
+  const lockedClasses = locked ? 'cursor-not-allowed opacity-50 saturate-50' : 'cursor-pointer'
+  const spinner = (
+    <span className='h-3 w-3 animate-spin rounded-full border-2 border-purple-200/40 border-t-purple-200' />
+  )
+
+  return (
+    <div className={`inline-flex flex-wrap items-center gap-2 ${className}`}>
+      <button
+        type='button'
+        onClick={saveHandler}
+        aria-disabled={locked ? 'true' : undefined}
+        title={
+          garudAiBusy
+            ? 'Wait for Garud AI to finish processing'
+            : 'Save this resume — with an open file it updates that exact unit in place; otherwise you name a new file (per-user storage cap)'
+        }
+        className={
+          buttonBase +
+          'border-purple-300/50 bg-purple-500/25 text-purple-100 hover:bg-purple-500/40 hover:text-white ' +
+          lockedClasses
+        }
+      >
+        {pressed === 'save' ? (
+          <>
+            {spinner}
+            Saving…
+          </>
+        ) : (
+          '💾 Save Resume to Vault'
+        )}
+      </button>
+      <button
+        type='button'
+        onClick={newSaveHandler}
+        aria-disabled={locked ? 'true' : undefined}
+        title={
+          garudAiBusy
+            ? 'Wait for Garud AI to finish processing'
+            : 'Create a brand-new independent copy (new filename + new resumeId)'
+        }
+        className={
+          buttonBase +
+          'border-purple-300/35 bg-purple-500/10 text-purple-200/90 hover:bg-purple-500/25 hover:text-purple-100 ' +
+          lockedClasses
+        }
+      >
+        {pressed === 'new' ? (
+          <>
+            {spinner}
+            Saving…
+          </>
+        ) : (
+          '＋ New Save in Vault'
+        )}
+      </button>
+    </div>
   )
 }
 

@@ -8,17 +8,21 @@
 // rendered ONLY for Create Resume flow arrivals (mode=create / the
 // fromCreateResume router state); direct /vault visits show strictly the
 // stored grid (+ an informative empty state when 0 resumes are saved).
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DataContext } from '../Create_Resume/DataContext'
 import Page from '../Create_Resume/PagePreview/PageComponent/Page'
 import { PREVIEW_FORM_STEPS } from '../QuickCraftWorkspace/canvasModel'
+// Phase 3 (Task 4) — the shared capacity indicator ("4 / 10 slots used
+// (40% Full)") at the top of the storage surface.
+import StorageCapacityBar from '../common/StorageCapacityBar'
 
-// Thumbnail geometry: the live A4 sheet is 794 × 1123 px @96dpi; every card
-// renders it at a fixed 200 px width (scale 200/794) inside an exactly
-// matching frame — crisp, uniform miniature previews with zero layout math.
+// Thumbnail geometry: the live A4 sheet is 794 × 1123 px @96dpi. Phase 3
+// (Task 4) — the 5-column grid makes cards FLUID: each frame fills its grid
+// cell (aspect-locked 794:1123) and a ResizeObserver drives the sheet's
+// scale (cellWidth / 794), so the 4th/5th card never overflows horizontally
+// at any breakpoint. THUMB_SCALE stays as the initial/fallback scale.
 const THUMB_WIDTH = 200
-const THUMB_HEIGHT = 283
 const THUMB_SCALE = THUMB_WIDTH / 794
 
 const TEMPLATE_LABELS = {
@@ -38,6 +42,22 @@ const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad, onLoadQuickCraft,
   const displayTitle = resume.title || resume.label || 'Untitled resume'
   const [renaming, setRenaming] = useState(false)
   const [draftTitle, setDraftTitle] = useState('')
+  // Phase 3 (Task 4) — fluid thumbnail: the frame fills its (5-column) grid
+  // cell; the observer keeps the scaled A4 sheet exactly frame-width wide.
+  const frameRef = useRef(null)
+  const [thumbScale, setThumbScale] = useState(THUMB_SCALE)
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame) return undefined
+    const update = () => {
+      const width = frame.clientWidth
+      if (width > 0) setThumbScale(width / 794)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(frame)
+    return () => observer.disconnect()
+  }, [])
   const startRename = () => {
     setDraftTitle(displayTitle === 'Untitled resume' ? '' : displayTitle)
     setRenaming(true)
@@ -61,14 +81,15 @@ const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad, onLoadQuickCraft,
     [resume]
   )
   return (
-    <article className='group relative flex w-[216px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 transition-all duration-200 hover:-translate-y-1 hover:shadow-2xl hover:shadow-indigo-950/60 hover:ring-2 hover:ring-indigo-400/50'>
+    <article className='group relative flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 transition-all duration-200 hover:-translate-y-1 hover:shadow-2xl hover:shadow-indigo-950/60 hover:ring-2 hover:ring-indigo-400/50'>
       <div
-        className='relative self-center overflow-hidden bg-white'
-        style={{ width: THUMB_WIDTH, height: THUMB_HEIGHT }}
+        ref={frameRef}
+        className='relative w-full self-center overflow-hidden bg-white'
+        style={{ aspectRatio: '794 / 1123' }}
       >
         <div
           className='pointer-events-none absolute left-0 top-0 origin-top-left'
-          style={{ width: 794, height: 1123, transform: `scale(${THUMB_SCALE})` }}
+          style={{ width: 794, height: 1123, transform: `scale(${thumbScale})` }}
         >
           <DataContext.Provider value={previewContext}>
             <Page className='h-full! min-h-0! overflow-hidden!' />
@@ -152,16 +173,42 @@ const ResumeThumbCard = ({ resume, deleting, onDelete, onLoad, onLoadQuickCraft,
   )
 }
 
-const ResumeStorageTab = ({ resumes, showCreateBlank, onDelete, onLoad, onLoadQuickCraft, onRename, deletingId }) => {
+const ResumeStorageTab = ({
+  resumes,
+  showCreateBlank,
+  onDelete,
+  onLoad,
+  onLoadQuickCraft,
+  onRename,
+  deletingId,
+  limit,
+  onClear,
+  clearingId,
+}) => {
   const navigate = useNavigate()
   const list = Array.isArray(resumes) ? resumes : []
   return (
     <section className='flex flex-col gap-4'>
+      {/* Phase 3 (Task 4) — exact slot usage + fill percentage. */}
+      <StorageCapacityBar label='Resume Storage' used={list.length} limit={limit} />
+
       <header className='flex flex-wrap items-center justify-between gap-2'>
         <h2 className='font-[Poppins] text-lg font-bold text-white'>📄 Resume Storage</h2>
-        <span className='rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-white/60'>
-          {list.length} / 10 saved
-        </span>
+        {/* Phase 3 (Task 1) — prominent orange bulk-clear (strict Swal gate). */}
+        <button
+          type='button'
+          onClick={onClear}
+          disabled={clearingId || list.length === 0}
+          aria-label='Clear all saved resumes'
+          title={
+            list.length === 0
+              ? 'No saved resumes to clear'
+              : `Permanently delete ALL ${list.length} saved resume${list.length === 1 ? '' : 's'}`
+          }
+          className='cursor-pointer rounded-full border border-orange-400/50 bg-orange-500/20 px-3 py-1.5 text-[11px] font-bold text-orange-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-orange-500/35 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0'
+        >
+          {clearingId ? '…' : '🧹 Clear Storage'}
+        </button>
       </header>
 
       {/* CONTEXT-AWARE action card — ONLY for Create Resume flow arrivals */}
@@ -200,13 +247,15 @@ const ResumeStorageTab = ({ resumes, showCreateBlank, onDelete, onLoad, onLoadQu
           <p className='text-2xl' aria-hidden='true'>🗂️</p>
           <p className='mt-2 text-sm font-bold text-white/70'>No resumes saved yet</p>
           <p className='mx-auto mt-1 max-w-md text-xs leading-relaxed text-white/45'>
-            Build one in QuickCraft or the Manual Builder, then hit 💾 Save to
-            Vault (Max 10) in the editor — your tailored snapshots appear here as
-            live A4 thumbnails.
+            Build one in QuickCraft or the Manual Builder, then hit 💾 Save
+            Resume to Vault in the editor — your tailored snapshots appear here
+            as live A4 thumbnails (up to your storage cap, shown above).
           </p>
         </div>
       ) : (
-        <div className='flex flex-wrap gap-4'>
+        // Phase 3 (Task 4) — 5 resumes per row on lg (5 × 2 rows for the full
+        // 10-slot cap); fluid cards keep the 4th/5th card inside the viewport.
+        <div className='grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5'>
           {list.map((resume) => (
             <ResumeThumbCard
               key={resume.id}

@@ -41,6 +41,14 @@ export const VAULT_RESUME_ENDPOINT = (resumeId) =>
   `${apiBaseUrl}/api/vault/resumes/${encodeURIComponent(resumeId)}`;
 export const VAULT_ARTIFACT_DELETE_ENDPOINT = (bucket, itemId) =>
   `${apiBaseUrl}/api/vault/artifacts/${encodeURIComponent(bucket)}/${encodeURIComponent(itemId)}`;
+// Phase 3 - Saved Jobs bucket (Sandhaan one-click job saves) + the bulk
+// "Clear Storage" endpoints. VAULT_CLEAR_ENDPOINT(bucket) takes 'resumes' |
+// 'jds' | 'jobs' and DELETEs exactly that one storage bucket.
+export const VAULT_JOBS_ENDPOINT = `${apiBaseUrl}/api/vault/jobs`;
+export const VAULT_JOB_ENDPOINT = (jobId) =>
+  `${apiBaseUrl}/api/vault/jobs/${encodeURIComponent(jobId)}`;
+export const VAULT_CLEAR_ENDPOINT = (bucket) =>
+  `${apiBaseUrl}/api/vault/${encodeURIComponent(bucket)}`;
 
 // Phase 3B - Sandhaan (VyaparSearch) job-search workspace endpoints.
 // Profile skills / save-jd ride the session cookie (credentials: 'include');

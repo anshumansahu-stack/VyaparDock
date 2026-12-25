@@ -23,7 +23,12 @@ import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
 import { ISO_DATE_PATTERN, normalizeEntryDates } from '../Create_Resume/utils/dateUtils'
 import Swal from 'sweetalert2'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
-import { VAULT_ARTIFACT_DELETE_ENDPOINT, VAULT_RESUME_ENDPOINT } from '../../config'
+import {
+  VAULT_ARTIFACT_DELETE_ENDPOINT,
+  VAULT_CLEAR_ENDPOINT,
+  VAULT_JOB_ENDPOINT,
+  VAULT_RESUME_ENDPOINT,
+} from '../../config'
 import {
   clearActiveResume,
   getActiveResume,
@@ -36,6 +41,9 @@ import CoverLetterTab from './CoverLetterTab'
 import JDStorageTab from './JDStorageTab'
 import ProjectIngestPanel from './ProjectIngestPanel'
 import ResumeStorageTab from './ResumeStorageTab'
+// Phase 3 (Tasks 1/4) — the dedicated Saved Jobs surface (Sandhaan one-click
+// job saves → savedJobs bucket; capacity bar + orange Clear Storage).
+import SavedJobsTab from './SavedJobsTab'
 import VaultEnhanceButton from './VaultEnhanceButton'
 import OneLineDescriptionBox from '../common/OneLineDescriptionBox'
 // Phase 2 (Task 2/3) — the unified floating Garud button + notification
@@ -211,22 +219,26 @@ const ONE_LINER_CONFIG = {
   },
 }
 
-// FINAL v2 — the 4-tab Master Vault hub (URL-synced via ?tab=).
+// Phase 3 — the 5-tab Master Vault hub (URL-synced via ?tab=): Saved Jobs
+// joins Resume Storage / Cover Letters / JD Storage as the fourth storage
+// surface (Sandhaan one-click job saves).
 const VAULT_TABS = [
   { id: 'user-info', label: 'User Info', icon: '👤' },
   { id: 'resumes', label: 'Resume Storage', icon: '📄' },
   { id: 'cover-letters', label: 'Cover Letters', icon: '✉️' },
   { id: 'jds', label: 'JD Storage', icon: '💼' },
+  { id: 'jobs', label: 'Saved Jobs', icon: '📌' },
 ]
 
 // Artifact buckets ride GET /api/vault alongside the 7 core sections; picked
-// defensively (missing buckets → empty lists).
+// defensively (missing buckets → empty lists). Phase 3 adds savedJobs.
 const pickArtifacts = (vaultValue) => ({
   savedJDs: Array.isArray(vaultValue?.savedJDs) ? vaultValue.savedJDs : [],
   savedResumes: Array.isArray(vaultValue?.savedResumes) ? vaultValue.savedResumes : [],
   savedCoverLetters: Array.isArray(vaultValue?.savedCoverLetters)
     ? vaultValue.savedCoverLetters
     : [],
+  savedJobs: Array.isArray(vaultValue?.savedJobs) ? vaultValue.savedJobs : [],
 })
 
 // --- Draft conversion -------------------------------------------------------
@@ -404,7 +416,14 @@ const pageClasses =
   'min-h-[calc(100vh-5rem)] w-full bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]'
 
 const VaultPage = () => {
-  const { user, vault, completion, authStatus, updateVault, refreshVault } = useAuth()
+  // Phase 3 — maxStorageLimit is the per-user artifact slot cap (default 10,
+  // hard ceiling 20) served by GET /api/vault; it drives every capacity bar
+  // + the tab count badges below.
+  const { user, vault, completion, maxStorageLimit, authStatus, updateVault, refreshVault } =
+    useAuth()
+  const storageLimit = Number.isFinite(Number(maxStorageLimit)) && Number(maxStorageLimit) >= 1
+    ? Math.floor(Number(maxStorageLimit))
+    : 10
   // Guardrail 1 (FINAL v2.1) — Save Vault stays locked while ANY Garud AI
   // request (project README ingestion / per-entry enhancer) is in flight
   // (shared counter in utils/garudRequests.js).
@@ -447,6 +466,8 @@ const VaultPage = () => {
     setArtifacts(pickArtifacts(vault))
   }
   const [deletingId, setDeletingId] = useState(null)
+  // Phase 3 (Task 1) — bulk "Clear Storage" in flight (bucket slug or null).
+  const [clearingId, setClearingId] = useState(null)
 
   // FINAL v2.1 — fresh GET /api/vault on the first authenticated render: the
   // Resume Storage badge always reflects SERVER truth (artifact saves from the
@@ -465,10 +486,41 @@ const VaultPage = () => {
     setSearchParams({ tab: tabId }, { replace: true })
   }
 
+  // Phase 3 (Task 1) — every single-item delete rides a COMPACT
+  // SweetAlert2 confirmation ("Delete Resume?" / "Delete JD?" / "Delete Job?"
+  // / "Delete Cover Letter?") before the destructive call fires.
+  const confirmDestructive = async ({ title, html, confirmText }) => {
+    const result = await Swal.fire({
+      title: `<strong>${title}</strong>`,
+      html,
+      icon: 'warning',
+      color: 'white',
+      width: COMPACT_SWAL_WIDTH,
+      customClass: COMPACT_SWAL_CLASS,
+      showCancelButton: true,
+      confirmButtonText: `<b>${confirmText}</b>`,
+      cancelButtonText: '<b>Cancel</b>',
+      confirmButtonColor: '#e11d48',
+    })
+    return result.isConfirmed
+  }
+
   // Artifact deletion — DELETE /api/vault/artifacts/{bucket}/{id}; the
-  // response populates ONLY the matching bucket key.
+  // response populates ONLY the matching bucket key. Phase 3 — confirmed.
   const deleteArtifact = async (bucket, id, listKey) => {
     if (deletingId) return
+    const labels = {
+      jd: { title: 'Delete JD?', what: 'this saved JD' },
+      resume: { title: 'Delete Resume?', what: 'this saved resume' },
+      'cover-letter': { title: 'Delete Cover Letter?', what: 'this cover letter' },
+    }
+    const label = labels[bucket] || { title: 'Delete item?', what: 'this item' }
+    const confirmed = await confirmDestructive({
+      title: label.title,
+      html: `Permanently remove ${label.what} from Vault storage?<br/>Your Master Vault profile and every other saved item are untouched.`,
+      confirmText: '🗑 Delete',
+    })
+    if (!confirmed) return
     setDeletingId(id)
     try {
       const response = await fetch(VAULT_ARTIFACT_DELETE_ENDPOINT(bucket, id), {
@@ -577,23 +629,18 @@ const VaultPage = () => {
   }
 
   // Purification — DELETE a saved resume THROUGH CONFIRMATION (file
-  // semantics): DELETE /api/vault/resumes/{resumeId} removes ONLY that unit;
-  // deleting the ACTIVE unit closes its session.
+  // semantics): DELETE /api/vault/resumes/{resumeId} removes ONLY that unit
+  // (Phase 3 — an atomic MongoDB $pull, siblings structurally untouched);
+  // deleting the ACTIVE unit closes its session. Phase 3 (Task 1) — the
+  // compact gate is titled exactly "Delete Resume?".
   const requestDeleteResume = async (id) => {
     if (deletingId) return
-    const result = await Swal.fire({
-      title: '<strong>Delete this saved resume?</strong>',
+    const confirmed = await confirmDestructive({
+      title: 'Delete Resume?',
       html: 'The file is removed from Vault Resume Storage permanently.<br/>Your Master Vault profile and other saved resumes are untouched.',
-      icon: 'warning',
-      color: 'white',
-      width: COMPACT_SWAL_WIDTH,
-      customClass: COMPACT_SWAL_CLASS,
-      showCancelButton: true,
-      confirmButtonText: '<b>🗑 Delete</b>',
-      cancelButtonText: '<b>Cancel</b>',
-      confirmButtonColor: '#e11d48',
+      confirmText: '🗑 Delete',
     })
-    if (!result.isConfirmed) return
+    if (!confirmed) return
     setDeletingId(id)
     try {
       const response = await fetch(VAULT_RESUME_ENDPOINT(id), {
@@ -614,6 +661,107 @@ const VaultPage = () => {
       toast.error(error?.message || 'Could not delete that saved resume.')
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  // Phase 3 (Task 1) — DELETE a saved JOB through the compact "Delete Job?"
+  // gate; DELETE /api/vault/jobs/{jobId} is an atomic $pull (only that job
+  // leaves the savedJobs bucket — siblings + profile untouched).
+  const deleteSavedJob = async (id) => {
+    if (deletingId) return
+    const confirmed = await confirmDestructive({
+      title: 'Delete Job?',
+      html: 'Permanently remove this saved job from Vault Saved Jobs?<br/>Your Master Vault profile and every other saved job are untouched.',
+      confirmText: '🗑 Delete',
+    })
+    if (!confirmed) return
+    setDeletingId(id)
+    try {
+      const response = await fetch(VAULT_JOB_ENDPOINT(id), {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.detail || `Delete failed (HTTP ${response.status})`)
+      }
+      setArtifacts((prev) => ({
+        ...prev,
+        savedJobs: Array.isArray(data?.savedJobs) ? data.savedJobs : [],
+      }))
+      toast.info('Saved job deleted')
+    } catch (error) {
+      toast.error(error?.message || 'Could not delete that saved job.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  // Phase 3 (Task 1) — BULK "Clear Storage": DELETE /api/vault/{resumes|jds|
+  // jobs} empties EXACTLY ONE bucket (the 7 profile sections + the other
+  // buckets are never touched). Gated by a STRICT SweetAlert2 warning naming
+  // the exact count (cancel-focused, no dismiss-by-outside-click/Escape);
+  // clearing Resume Storage also closes the active file session when it
+  // pointed at a cleared unit.
+  const CLEAR_STORAGE_CONFIG = {
+    resumes: { endpoint: 'resumes', listKey: 'savedResumes', noun: 'saved resume', title: 'Clear ALL saved resumes?' },
+    jds: { endpoint: 'jds', listKey: 'savedJDs', noun: 'saved JD', title: 'Clear ALL saved JDs?' },
+    jobs: { endpoint: 'jobs', listKey: 'savedJobs', noun: 'saved job', title: 'Clear ALL saved jobs?' },
+  }
+
+  const clearStorage = async (bucketKey) => {
+    const config = CLEAR_STORAGE_CONFIG[bucketKey]
+    if (!config || clearingId) return
+    const list = artifacts[config.listKey] || []
+    if (list.length === 0) return
+    const result = await Swal.fire({
+      title: `<strong>${config.title}</strong>`,
+      html: `This permanently deletes <b>ALL ${list.length}</b> ${config.noun}${list.length === 1 ? '' : 's'} from Vault storage.<br/><br/>This action <b>cannot be undone</b>. Your Master Vault profile and every other storage bucket are untouched.`,
+      icon: 'warning',
+      color: 'white',
+      width: COMPACT_SWAL_WIDTH,
+      customClass: COMPACT_SWAL_CLASS,
+      showCancelButton: true,
+      confirmButtonText: `<b>Yes, delete all ${list.length}</b>`,
+      cancelButtonText: '<b>Keep them</b>',
+      confirmButtonColor: '#ea580c',
+      focusCancel: true,
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+    })
+    if (!result.isConfirmed) return
+    setClearingId(bucketKey)
+    try {
+      const response = await fetch(VAULT_CLEAR_ENDPOINT(config.endpoint), {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.detail || `Clear failed (HTTP ${response.status})`)
+      }
+      setArtifacts((prev) => ({
+        ...prev,
+        savedJDs: Array.isArray(data?.savedJDs) ? data.savedJDs : prev.savedJDs,
+        savedResumes: Array.isArray(data?.savedResumes) ? data.savedResumes : prev.savedResumes,
+        savedCoverLetters: Array.isArray(data?.savedCoverLetters)
+          ? data.savedCoverLetters
+          : prev.savedCoverLetters,
+        savedJobs: Array.isArray(data?.savedJobs) ? data.savedJobs : prev.savedJobs,
+      }))
+      if (bucketKey === 'resumes') {
+        const activeId = String(getActiveResume()?.resumeId || '')
+        const stillStored = (Array.isArray(data?.savedResumes) ? data.savedResumes : []).some(
+          (item) => String(item?.id) === activeId,
+        )
+        if (activeId && !stillStored) clearActiveResume()
+      }
+      await refreshVault?.()
+      toast.info(`Cleared ${config.noun} storage (${list.length} removed)`)
+    } catch (error) {
+      toast.error(error?.message || 'Could not clear that storage bucket.')
+    } finally {
+      setClearingId(null)
     }
   }
 
@@ -878,7 +1026,9 @@ const VaultPage = () => {
                   ? artifacts.savedJDs.length
                   : tab.id === 'cover-letters'
                     ? artifacts.savedCoverLetters.length
-                    : null
+                    : tab.id === 'jobs'
+                      ? artifacts.savedJobs.length
+                      : null
             return (
               <button
                 key={tab.id}
@@ -895,7 +1045,7 @@ const VaultPage = () => {
                 <span aria-hidden='true'>{tab.icon}</span> {tab.label}
                 {count !== null && (
                   <span className='rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-[9px]'>
-                    {count}/10
+                    {count}/{storageLimit}
                   </span>
                 )}
               </button>
@@ -1107,9 +1257,12 @@ const VaultPage = () => {
           </>
         )}
 
-        {/* FINAL v2 — the three artifact tabs (Resume Storage · Cover Letters
-            · JD Storage). The "+ Create Blank Resume" action card inside
-            Resume Storage renders ONLY for Create Resume flow arrivals. */}
+        {/* Phase 3 — the four storage tabs (Resume Storage · Cover Letters ·
+            JD Storage · Saved Jobs). Every surface carries the shared
+            StorageCapacityBar; Resume Storage / JD Storage / Saved Jobs carry
+            the orange bulk Clear Storage button. The "+ Create Blank Resume"
+            action card inside Resume Storage renders ONLY for Create Resume
+            flow arrivals. */}
         {activeTab === 'resumes' && (
           <ResumeStorageTab
             resumes={artifacts.savedResumes}
@@ -1119,16 +1272,32 @@ const VaultPage = () => {
             onLoadQuickCraft={loadResumeIntoQuickCraft}
             onRename={renameResume}
             deletingId={deletingId}
+            limit={storageLimit}
+            onClear={() => clearStorage('resumes')}
+            clearingId={clearingId}
           />
         )}
         {activeTab === 'cover-letters' && (
-          <CoverLetterTab count={artifacts.savedCoverLetters.length} />
+          <CoverLetterTab count={artifacts.savedCoverLetters.length} limit={storageLimit} />
         )}
         {activeTab === 'jds' && (
           <JDStorageTab
             jds={artifacts.savedJDs}
+            limit={storageLimit}
             onDelete={(id) => deleteArtifact('jd', id, 'savedJDs')}
+            onClear={() => clearStorage('jds')}
             deletingId={deletingId}
+            clearingId={clearingId}
+          />
+        )}
+        {activeTab === 'jobs' && (
+          <SavedJobsTab
+            jobs={artifacts.savedJobs}
+            limit={storageLimit}
+            onDelete={deleteSavedJob}
+            onClear={() => clearStorage('jobs')}
+            deletingId={deletingId}
+            clearingId={clearingId}
           />
         )}
       </div>

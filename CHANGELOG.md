@@ -1,3 +1,33 @@
+[2026-12-25] - Frontend: Phase 3 — Vault Storage Governance: Atomic Deletes, Bulk Clear-Storage, Saved Jobs Tab, Capacity Bars, Unique Save Names & /view_form Action Bar Cleanup
+
+• Files Deleted:
+	• None
+• Files Created:
+	• src/components/common/StorageCapacityBar.jsx
+	• src/components/Vault/SavedJobsTab.jsx
+• Files Modified:
+	• src/config.js
+	• src/components/Auth/AuthProvider.jsx
+	• src/components/Auth/AuthContext.jsx
+	• src/components/Sandhaan/sandhaanApi.js
+	• src/components/Sandhaan/SandhaanWorkspace.jsx
+	• src/components/Vault/VaultPage.jsx
+	• src/components/Vault/ResumeStorageTab.jsx
+	• src/components/Vault/JDStorageTab.jsx
+	• src/components/Vault/CoverLetterTab.jsx
+	• src/components/Vault/useSaveResumeToVault.js
+	• src/components/Create_Resume/FormEntry/FEComponents/SaveToVaultButton.jsx
+	• src/components/Create_Resume/CreateResume.jsx
+	• README.md
+• Changes Made:
+	• **Task 1 — atomic delete bug fix + bulk Clear-Storage + delete confirmations:** the "delete wiped ALL my resumes" symptom is fixed at its root — unit-route responses now serve the FULL `label`/`resumeData` alias shape (the old strict-shape response overwrote the client list with mirror-less items, blanking every sibling thumbnail), and `DELETE /api/vault/resumes/{resumeId}` is a surgical MongoDB `$pull` (backend side). New orange **🧹 Clear Storage** buttons headline Resume Storage, JD Storage and the new **📌 Saved Jobs** tab (strict SweetAlert2 gate — exact count, cancel-focused, no dismiss-by-outside-click/Escape) wired to `DELETE /api/vault/{resumes|jds|jobs}`; every single-item delete now rides a compact confirmation — "Delete Resume?" / "Delete JD?" / "Delete Job?" / "Delete Cover Letter?". Clearing Resume Storage also closes the active file session when it pointed at a cleared unit.
+	• **Task 2 — parameterized storage limits:** `AuthProvider` exposes the per-user `maxStorageLimit` (GET/PUT /api/vault — default 10, hard ceiling 20 for future premium tiers); "New Save in Vault" (and any no-open-file Save POST) is pre-gated with an explicit **"Vault Resume Storage is full"** warning at the cap — no silent FIFO overwrites — while "Save Resume to Vault" in-place PUTs stay allowed at the cap (the server 409 remains the backstop).
+	• **Task 3 — unique save names + redundant-payload warning:** duplicate names are rejected case-insensitively by the backend (409 + clear toast through the inline-rename / save paths); before any new-unit POST, `useSaveResumeToVault` compares an order-insensitive canonical snapshot (payload + template) against every stored unit and confirms **"Identical snapshot already saved"** before creating a duplicate.
+	• **Task 4 — 5-column grid + capacity indicators:** Resume Storage renders `grid-cols-2 sm:grid-cols-3 lg:grid-cols-5` with FLUID cards (ResizeObserver-scaled A4 thumbnails — the 4th/5th card never overflows horizontally); the new shared `StorageCapacityBar` tops Resume Storage, Cover Letter Storage, JD Storage and Saved Jobs with the exact slot usage + fill percentage ("4 / 10 slots used (40% Full)") and an emerald → amber (≥70%) → rose (full) fill bar.
+	• **Task 5 — /view_resume action bar cleanup:** the redundant "← Back to QuickCraft" button (and its handler + carried canvas ref) is removed; buttons renamed to **Download PDF ↓** · **💾 Save Resume to Vault** · **＋ New Save in Vault**; the two save buttons now share ONE hook instance (`ViewFormSaveActions`) so both lock with an inline spinner while any save — especially the New Save POST — is in flight. The Stepper keeps its independent buttons (same renamed labels).
+	• **Saved Jobs surface (new):** Sandhaan's one-click job save now lands in the dedicated `savedJobs` bucket (`POST /api/vault/jobs` — the legacy save-jd endpoint stays live); the new 5th Vault tab renders saved jobs with company/location/salary chips, 🔗 Apply + 🎯 Karman / ⚡ QuickCraft handoffs, per-item delete and the bulk clear.
+	• **Verification:** `npm run build` exit 0 · `npx eslint` on ALL 14 modified/created source files exit 0 (zero warnings) · backend `pipeline/test.py` Steps 1–26 exit 0 in vyapardock_env (new Step 26 asserts the atomic $pull delete, bulk clears, unique-name collisions, maxStorageLimit 10/20 + per-user override and the savedJobs bucket — see the backend CHANGELOG).
+
 [2026-12-25] - Frontend: Phase 2 — Unified Floating Garud Dock, Live Slow-Buffer Timers & Notification-Inbox Contract Warnings
 
 • Files Deleted:

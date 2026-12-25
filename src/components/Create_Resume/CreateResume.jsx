@@ -8,7 +8,10 @@ import Swal from 'sweetalert2'
 import { toast } from 'react-toastify';
 import AICopilotBar from './FormEntry/FEComponents/AICopilotBar'
 import TemplateSwitcher from './PagePreview/TemplateSwitcher'
-import SaveToVaultButton, { SaveAsToVaultButton } from './FormEntry/FEComponents/SaveToVaultButton'
+// Phase 3 (Task 5) — the /view_form action bar renders the shared
+// ViewFormSaveActions pair (ONE hook instance: both save buttons lock
+// together with an inline spinner while any save is in flight).
+import { ViewFormSaveActions } from './FormEntry/FEComponents/SaveToVaultButton'
 import {
   normalizeAiDraft,
   normalizeSuggestedSkillGroups,
@@ -23,7 +26,6 @@ import {
 import ActiveResumeBadge from '../Vault/ActiveResumeBadge'
 import {
   clearActiveResume,
-  getActiveResume,
   setActiveResume,
 } from '../Vault/activeResumeStore'
 import { deriveSectionOrder } from '../QuickCraftWorkspace/canvasModel'
@@ -83,11 +85,9 @@ const CreateResume = () => {
   // snapshot — the silent blank-editor symptom). Same StrictMode proof.
   const handoffErrorNoticeRef = useRef(false)
 
-  // Purification — the QuickCraft canvas id map carried through the editor
-  // (5C "← Back to QuickCraft" restores placement + section order 1:1 from
-  // it). Populated by the QuickCraft / saved-resume hydration branch; null
-  // for non-QuickCraft arrivals (the back handoff then fuzzy-matches).
-  const quickCraftCanvasRef = useRef(null)
+  // Phase 3 (Task 5) — the "← Back to QuickCraft" handoff button was removed
+  // from the /view_form action bar (redundant — QuickCraft stays one click
+  // away in the navbar), so the carried canvas id map ref is gone with it.
 
   // Path-A auto-open gate for the Garud popover: flipped true ONLY when a
   // Garud draft handoff arrives DIRECTLY from /karman_o_meter. Path-B
@@ -250,15 +250,10 @@ const CreateResume = () => {
     const payloadImage = typeof payload?.image === 'string' ? payload.image : ''
     if (payloadImage && payloadTemplate && payloadTemplate !== 'classic') draft.imageUrl = payloadImage
     if (payloadTemplate) setSelectedTemplate(payloadTemplate)
-    // The QuickCraft canvas id map rides through for the "← Back to
-    // QuickCraft" return handoff (placement + section order restore 1:1).
-    // Absent for saved-resume loads (QuickCraft then fuzzy-matches bubbles).
-    quickCraftCanvasRef.current =
-      payload?.canvas && typeof payload.canvas === 'object' ? payload.canvas : null
     // Purification — the loaded unit's atomic resumeId + title become the
     // ACTIVE file session (module store): Save from the builder updates the
-    // SAME unit in place, and the session survives the back-to-QuickCraft
-    // handoff so both workspaces write the same atomic file.
+    // SAME unit in place, and the session is shared with QuickCraft so both
+    // workspaces write the same atomic file.
     if (payload?.resumeId) {
       setActiveResume({ resumeId: String(payload.resumeId), title: String(payload.title || '') })
     }
@@ -880,50 +875,9 @@ const CreateResume = () => {
     }
   };
 
-  // Purification — "← Back to QuickCraft": hand the EXACT current
-  // edit_resume (canonical builder) JSON state (every manual edit, refined
-  // bullet, the template
-  // choice and the image) back into /quick_craft DIRECTLY VIA ROUTER STATE
-  // (Task 2: the sessionStorage channel — and its "browser storage is not
-  // accessible" failure mode — is GONE). QuickCraft rebuilds the canvas from
-  // the carried id map (placement + section order restore 1:1) and keeps any
-  // diverged entry as a manual-edit OVERLAY — so tapping bubbles on the way
-  // back in never loses manual edits. The atomic resumeId + title ride the
-  // same state (and the module session store), so saving from QuickCraft
-  // still updates the SAME file unit. The form is re-baselined
-  // (methods.reset with the SAME values) so the unsaved-changes blocker never
-  // gates this handoff — the edits ride the payload itself, nothing is lost.
-  const handleBackToQuickCraft = () => {
-    if (!allowClick('back-quickcraft')) return
-    const values = methods.getValues() || {}
-    const canonical = {}
-    for (const key of RESUME_STRING_KEYS) canonical[key] = String(values[key] ?? '')
-    canonical.education = Array.isArray(values.education) ? values.education : []
-    canonical.experiences = Array.isArray(values.experiences) ? values.experiences : []
-    canonical.projects = Array.isArray(values.projects) ? values.projects : []
-    canonical.technicalskills = Array.isArray(values.technicalskills) ? values.technicalskills : []
-    canonical.responsibilities = Array.isArray(values.responsibilities) ? values.responsibilities : []
-    canonical.achievementsandcertifications = Array.isArray(values.achievementsandcertifications)
-      ? values.achievementsandcertifications
-      : []
-    const handoffImage = typeof values.imageUrl === 'string' ? values.imageUrl : ''
-    if (handoffImage.trim()) canonical.imageUrl = handoffImage
-    const active = getActiveResume()
-    methods.reset(values) // re-baseline: identical values, isDirty → false
-    navigate('/quick_craft', {
-      state: {
-        loadResume: {
-          draft: canonical,
-          template: selectedTemplate,
-          image: handoffImage,
-          canvas: quickCraftCanvasRef.current,
-          resumeId: active?.resumeId || '',
-          title: active?.title || '',
-          source: 'editor-return',
-        },
-      },
-    })
-  }
+  // Phase 3 (Task 5) — handleBackToQuickCraft was REMOVED together with the
+  // redundant "← Back to QuickCraft" button (the builder's own "← Edit Form
+  // Data" + the navbar QuickCraft link cover the return path).
 
   const completeFormValidation = async () => {
     const fieldsToValidate = [
@@ -1141,17 +1095,8 @@ const CreateResume = () => {
               >
                 ← Edit Form Data
               </button>
-              {/* Purification (5C) — two-way QuickCraft sync: hands the exact
-                  current JSON state (edits + template + image + canvas id map)
-                  back into /quick_craft. */}
-              <button
-                type="button"
-                onClick={handleBackToQuickCraft}
-                title="Return to QuickCraft with all manual edits preserved"
-                className="inline-flex h-10 items-center rounded-full border border-emerald-400/40 bg-emerald-500/15 px-4 text-xs md:text-sm font-semibold text-emerald-100 transition-all duration-200 ease-out hover:bg-emerald-500/30 hover:text-white"
-              >
-                ← Back to QuickCraft
-              </button>
+              {/* Phase 3 (Task 5) — the redundant "← Back to QuickCraft"
+                  button was removed from this action bar. */}
               <button
                 type="button"
                 onClick={reAuditInKarman}
@@ -1172,12 +1117,14 @@ const CreateResume = () => {
                   (garudAiBusy ? ' cursor-not-allowed opacity-50 saturate-50' : '')
                 }
               >
-                Save PDF ↓
+                {/* Phase 3 (Task 5) — renamed from "Save PDF ↓". */}
+                Download PDF ↓
               </button>
-              {/* Purification — atomic Save (in-place / name a new file) +
-                  Save As (independent copy) right next to the PDF download. */}
-              <SaveToVaultButton />
-              <SaveAsToVaultButton />
+              {/* Phase 3 (Task 5) — "💾 Save Resume to Vault" + "＋ New Save
+                  in Vault" share ONE hook instance: both buttons lock with an
+                  inline spinner while any save (especially the New Save POST)
+                  is in flight. */}
+              <ViewFormSaveActions />
             </div>
             {/* Row 2: template switcher, centered on its own row */}
             <div className="flex items-center justify-center w-full">

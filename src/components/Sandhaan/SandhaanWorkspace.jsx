@@ -284,7 +284,9 @@ const SandhaanWorkspace = () => {
     try {
       await saveJobToVault(job)
       setSavedKeys((prev) => [...prev, key])
-      toast.success('Saved to Vault JD Storage')
+      // Phase 3 — one-click job saves land in the dedicated Saved Jobs
+      // bucket (Vault → 📌 Saved Jobs tab), not the pasted-JD bucket.
+      toast.success('Saved to Vault — Saved Jobs 📌')
     } catch (error) {
       toast.error(error.message || 'Could not save this job to your Vault.')
     }

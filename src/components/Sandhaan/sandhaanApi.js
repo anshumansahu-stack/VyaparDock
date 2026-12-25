@@ -10,7 +10,7 @@
 import {
   SANDHAAN_PROFILE_SKILLS_ENDPOINT,
   SANDHAAN_SEARCH_ENDPOINT,
-  SANDHAAN_SAVE_JD_ENDPOINT,
+  VAULT_JOBS_ENDPOINT,
   SKILLS_LIBRARY_ENDPOINT,
   SKILLS_NORMALIZE_ENDPOINT,
 } from '../../config'
@@ -57,14 +57,25 @@ export const searchJobs = async (payload) => {
   return response.json()
 }
 
-// POST /api/sandhaan/save-jd — one-click job card into the Vault JD Storage
-// bucket (max-10 FIFO + dedupe/bump-to-top ride the existing artifact rules).
+// Phase 3 — POST /api/vault/jobs: one-click job card into the dedicated
+// Saved Jobs bucket (per-user maxStorageLimit cap, 409 when full — never a
+// silent FIFO eviction; apply-URL/text dedupe bumps the existing entry).
+// The legacy /api/sandhaan/save-jd (savedJDs) endpoint stays live for
+// backward compatibility but the workspace now saves JOBS as jobs.
 export const saveJobToVault = async (job) => {
-  const response = await fetch(SANDHAAN_SAVE_JD_ENDPOINT, {
+  const response = await fetch(VAULT_JOBS_ENDPOINT, {
     method: 'POST',
     headers: JSON_HEADERS,
     credentials: 'include',
-    body: JSON.stringify({ job }),
+    body: JSON.stringify({
+      title: job?.title || '',
+      company: job?.company || '',
+      location: job?.location || '',
+      applyUrl: job?.applyUrl || '',
+      source: job?.source || '',
+      description: job?.description || '',
+      salaryDisplay: job?.salaryDisplay || '',
+    }),
   })
   if (!response.ok) {
     throw new Error(await readDetail(response, 'Could not save this job to your Vault.'))
