@@ -43,10 +43,20 @@ const buildReportText = (r) => {
 }
 
 // Small labeled pill-list section used inside both comparison cards.
-const PillSection = ({ title, items, variant }) => (
+// Phase 4 (Task 1) — `scrollMaxClass` constrains long lists to ~4 rows of
+// pills: the pill row turns overflow-y-auto with the house `no-scrollbar`
+// utility (scrollbar-width: none + ::-webkit-scrollbar hidden), so dense JDs
+// scroll smoothly inside the card instead of stretching the page. Short
+// lists are unaffected (max-height never forces extra height).
+const PillSection = ({ title, items, variant, scrollMaxClass }) => (
   <div className='flex flex-col gap-2'>
     <h4 className='text-xs font-semibold uppercase tracking-widest text-white/50'>{title}</h4>
-    <div className='flex flex-wrap gap-2.5'>
+    <div
+      className={
+        'flex flex-wrap gap-2.5' +
+        (scrollMaxClass ? ` no-scrollbar overflow-y-auto ${scrollMaxClass}` : '')
+      }
+    >
       {items.map((item, i) => (
         <SkillPill key={`${item}-${i}`} label={item} variant={variant} index={i} />
       ))}
@@ -479,14 +489,23 @@ const KarmanResultsPage = () => {
                   must be added to your resume <span className='font-bold'>manually</span> — Garud
                   will never auto-insert them into your CV.
                 </div>
+                {/* Phase 4 (Task 1) — capped at ~4 rows of pills (4 × 34px
+                    SkillPill rows + 3 × 10px gaps = 166px) with a
+                    hidden-scrollbar vertical scroll. */}
                 {missing_skills.length > 0 && (
-                  <PillSection title='Missing Skills' items={missing_skills} variant='missingSkill' />
+                  <PillSection
+                    title='Missing Skills'
+                    items={missing_skills}
+                    variant='missingSkill'
+                    scrollMaxClass='max-h-[166px]'
+                  />
                 )}
                 {missing_keywords.length > 0 && (
                   <PillSection
                     title='Missing Keywords'
                     items={missing_keywords}
                     variant='missingKeyword'
+                    scrollMaxClass='max-h-[166px]'
                   />
                 )}
               </>
@@ -502,7 +521,10 @@ const KarmanResultsPage = () => {
               <div className='mt-auto rounded-2xl border border-white/10 bg-white/5 p-3.5 text-sm text-white/75'>
                 💡 <span className='font-semibold text-amber-200'>What-if simulator:</span> toggle
                 the missing skills you would add — simulated JD Coverage updates instantly.
-                <div className='mt-2.5 flex flex-wrap gap-1.5'>
+                {/* Phase 4 (Task 1) — capped at ~4 rows of toggle pills
+                    (4 × 23px rows + 3 × 6px gaps = 110px), hidden-scrollbar
+                    scroll for long missing-skill lists. */}
+                <div className='no-scrollbar mt-2.5 flex max-h-[110px] flex-wrap gap-1.5 overflow-y-auto'>
                   {missing_skills.map((skill) => {
                     const active = toggledSkills.has(skill)
                     return (

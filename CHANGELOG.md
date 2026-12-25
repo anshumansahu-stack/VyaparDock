@@ -1,3 +1,19 @@
+[2026-12-25] - Frontend: Phase 4 — /karman_o_meter Results Polish: 4-Row Scroll Caps, 3-Tier Coverage Grading, Low-Coverage Hint & Score-Explainer Popover
+
+• Files Deleted:
+	• None
+• Files Created:
+	• None
+• Files Modified:
+	• src/components/Karman_o_meter/KarmanResultsPage.jsx
+	• src/components/Karman_o_meter/ResultsComps/ScoreGauge.jsx
+	• CHANGELOG.md
+• Changes Made:
+	• **Task 1 — constrained 4-row hidden-scrollbar containers:** `PillSection` gained an optional `scrollMaxClass` — the Missing Skills and Missing Keywords pill rows are capped at `max-h-[166px]` (4 × 34px SkillPill rows + 3 × 10px gaps) and the What-if simulator's toggle row at `max-h-[110px]` (4 × 23px rows + 3 × 6px gaps); both turn `overflow-y-auto` with the house `no-scrollbar` utility (`scrollbar-width: none` + `::-webkit-scrollbar { display: none }` — the exact hidden-scrollbar contract, already used by the results page root), so long JDs scroll smoothly inside the card instead of stretching the page. Short lists are unaffected (max-height never forces extra height); the Matched lists stay unconstrained by design.
+	• **Task 2 — 3-tier coverage color grading + low-coverage action hint:** the gauge arc (`gradeFor`) AND the qualitative tier pill now share one 3-tier scale — RED < 33.3% (`#f43f5e`, matching the gauge's skill-gap track tint) · YELLOW 33.3%–66.7% (`#f59e0b`) · GREEN > 66.7% (`#10b981`) — replacing the old 70-threshold 2-tier scheme so arc and pill can never disagree. When JD Coverage grades RED (< 33.3%) with the Coverage metric active, a minimal one-line suggestion renders underneath: "Low alignment — consider refining existing bullets with Garud AI or building and adding projects aligned with this JD."
+	• **Task 3 — (i) score-explainer popover:** a clean circular **i** button sits beside the Cosine Match / JD Coverage segmented toggle; it opens a dark-glass popover (house `animate-share-menu` + ShareMenu palette) explaining: **Cosine Score** = the overall semantic & contextual alignment of your resume narrative with the JD, while **JD Coverage** = the exact ATS keyword & skill hit-rate (matched ÷ total JD keywords). Dismisses on outside click / Escape / re-toggle; `aria-expanded` + labelled for a11y.
+	• **Verification:** `npm run build` exit 0 · `npx eslint` on both modified files exit 0 (zero warnings). Frontend-only phase — no backend changes.
+
 [2026-12-25] - Frontend: Phase 3 — Vault Storage Governance: Atomic Deletes, Bulk Clear-Storage, Saved Jobs Tab, Capacity Bars, Unique Save Names & /view_form Action Bar Cleanup
 
 • Files Deleted:

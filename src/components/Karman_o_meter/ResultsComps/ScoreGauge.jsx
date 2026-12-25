@@ -27,10 +27,26 @@ const clampScore = (value) => {
 
 const formatScore = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
+// Phase 4 (Task 2) — the 3-tier coverage color grading:
+//   RED   < 33.3%  (rose-500 — matches the gauge's skill-gap track tint)
+//   YELLOW 33.3% – 66.7% (amber-500)
+//   GREEN > 66.7%  (emerald-500)
+// The same boundaries drive the qualitative tier pill so the arc and the
+// pill can never disagree.
+const GRADE_RED = '#f43f5e'
+const GRADE_AMBER = '#f59e0b'
+const GRADE_GREEN = '#10b981'
+
+const gradeFor = (score) => {
+  if (score > 66.7) return GRADE_GREEN
+  if (score >= 33.3) return GRADE_AMBER
+  return GRADE_RED
+}
+
 const tierFor = (score) => {
-  if (score >= 70)
+  if (score > 66.7)
     return { label: 'Strong Match', cls: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200' }
-  if (score >= 40)
+  if (score >= 33.3)
     return { label: 'Moderate Match', cls: 'border-amber-400/40 bg-amber-500/15 text-amber-200' }
   return { label: 'Needs Optimization', cls: 'border-rose-400/40 bg-rose-500/15 text-rose-200' }
 }
@@ -66,30 +82,87 @@ const ScoreGauge = ({ scores }) => {
     return () => cancelAnimationFrame(raf)
   }, [activeScore])
 
-  const strokeColor = activeScore >= 70 ? '#10b981' : '#f59e0b'
+  // Phase 4 (Task 2) — the gauge arc rides the 3-tier red/yellow/green grade.
+  const strokeColor = gradeFor(activeScore)
   const tier = tierFor(activeScore)
+  // Phase 4 (Task 3) — the (i) explainer popover state + dismissal wiring.
+  const [infoOpen, setInfoOpen] = useState(false)
+  const infoWrapRef = useRef(null)
+  useEffect(() => {
+    if (!infoOpen) return undefined
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setInfoOpen(false)
+    }
+    const onMouseDown = (event) => {
+      if (infoWrapRef.current && !infoWrapRef.current.contains(event.target)) {
+        setInfoOpen(false)
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('mousedown', onMouseDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('mousedown', onMouseDown)
+    }
+  }, [infoOpen])
 
   return (
     <div
       className='animate-scale-in flex flex-col items-center gap-4'
       style={{ animationDelay: '100ms' }}
     >
-      {/* Segmented metric switch */}
-      <div className='inline-flex rounded-full border border-white/10 bg-white/5 p-1 transition-all duration-200 ease-out'>
-        {Object.keys(METRICS).map((key) => (
-          <button
-            key={key}
-            type='button'
-            onClick={() => setMetric(key)}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-all duration-200 ease-out ${
-              metric === key
-                ? 'bg-indigo-500/80 text-white shadow'
-                : 'text-white/60 hover:text-white'
-            }`}
+      {/* Segmented metric switch + Phase 4 (Task 3) — the (i) explainer */}
+      <div ref={infoWrapRef} className='relative inline-flex items-center gap-2'>
+        <div className='inline-flex rounded-full border border-white/10 bg-white/5 p-1 transition-all duration-200 ease-out'>
+          {Object.keys(METRICS).map((key) => (
+            <button
+              key={key}
+              type='button'
+              onClick={() => setMetric(key)}
+              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-all duration-200 ease-out ${
+                metric === key
+                  ? 'bg-indigo-500/80 text-white shadow'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              {METRICS[key].label}
+            </button>
+          ))}
+        </div>
+        <button
+          type='button'
+          onClick={() => setInfoOpen((open) => !open)}
+          aria-expanded={infoOpen}
+          aria-label='What do Cosine Match and JD Coverage mean?'
+          title='Cosine Match vs JD Coverage — what do they mean?'
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border font-serif text-[13px] font-bold italic transition-all duration-200 ease-out ${
+            infoOpen
+              ? 'border-indigo-300/60 bg-indigo-500/30 text-white'
+              : 'border-white/15 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white'
+          }`}
+        >
+          i
+        </button>
+        {infoOpen && (
+          <div
+            role='note'
+            className='animate-share-menu absolute right-0 top-full z-30 mt-2 w-80 rounded-2xl border border-white/10 bg-[#152331]/95 p-4 text-left shadow-xl backdrop-blur-md'
           >
-            {METRICS[key].label}
-          </button>
-        ))}
+            <p className='text-[11px] font-semibold uppercase tracking-widest text-white/40'>
+              Reading your scores
+            </p>
+            <div className='mt-2.5 flex flex-col gap-2.5'>
+              <p className='text-xs leading-relaxed text-white/70'>
+                <span className='font-bold text-indigo-200'>Cosine Score</span> — the overall
+                semantic &amp; contextual alignment of your resume narrative with the JD.
+              </p>
+              <p className='text-xs leading-relaxed text-white/70'>
+                <span className='font-bold text-emerald-200'>JD Coverage</span> — the exact ATS
+                keyword &amp; skill hit-rate (matched ÷ total JD keywords).
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Dual-tone semi-circular SVG gauge */}
@@ -163,6 +236,15 @@ const ScoreGauge = ({ scores }) => {
           </span>
         </span>
       </div>
+
+      {/* Phase 4 (Task 2) — low-coverage action hint: a minimal, professional
+          one-liner under the gauge whenever JD Coverage grades RED (< 33.3%). */}
+      {metric === 'coverage' && coverage < 33.3 && (
+        <p className='animate-fade-in-up max-w-md text-center text-xs font-medium leading-relaxed text-rose-300'>
+          Low alignment — consider refining existing bullets with Garud AI or building and adding
+          projects aligned with this JD.
+        </p>
+      )}
     </div>
   )
 }
