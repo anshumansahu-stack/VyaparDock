@@ -31,7 +31,10 @@ const Header = () => {
     const roleOrg = [role, clean(liveData.currOrg)].filter(Boolean).join(' · ')
 
     // Contact segments in ATS-friendly order: City | Phone | Alt | Email |
-    // GitHub | LinkedIn. GitHub/LinkedIn stay clickable anchors on screen.
+    // Org. Email | GitHub | LinkedIn. The OPTIONAL organisationalEmail (Phase 1)
+    // renders directly after the primary email and is dropped cleanly when
+    // blank (filter(Boolean) — no stray separators). GitHub/LinkedIn stay
+    // clickable anchors on screen.
     const github = clean(liveData.github)
     const linkedin = clean(liveData.linkedin)
     const contactNodes = [
@@ -39,6 +42,7 @@ const Header = () => {
         clean(liveData.phone),
         clean(liveData.altphone),
         clean(liveData.email),
+        clean(liveData.organisationalEmail),
         github ? 'GitHub' : '',
         linkedin ? 'LinkedIn' : '',
     ].filter(Boolean)

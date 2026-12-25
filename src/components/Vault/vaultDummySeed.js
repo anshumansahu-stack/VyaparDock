@@ -7,11 +7,12 @@
 // loader lives in ./vaultAnshumanLoader.js (`window.addAnshumanData()`).
 //
 // buildDummyVaultPayload() returns the 7-section master_vault dataset:
-//   • Personal Details — ALL 13 canonical keys populated (13/13),
+//   • Personal Details — ALL 14 canonical keys populated (14/14 — Phase 1
+//     added the optional organisationalEmail),
 //   • 10 rich, distinct entries per repeatable section (60 entries total),
 //     every entry carrying a FRESH UUID v4 vault_id,
 // each shaped to the exact create_resume/vault item schema so the same seed
-// stress-tests /vault, /quick_craft, /create_resume and /karman_o_meter.
+// stress-tests /vault, /quick_craft, /edit_resume and /karman_o_meter.
 //
 // Trigger paths (wired in VaultPage.jsx):
 //   1. window.stressDataTest() in DevTools while /vault is mounted (the old
@@ -19,7 +20,7 @@
 //   2. localStorage.setItem('vyapardock_vault_seed', '1') + reload — the flag
 //      is consumed immediately on mount.
 // Both persist through updateVault → PUT /api/vault (MongoDB). Under the
-// FINAL v2 completion model (13/13 personal keys + >= 1 valid entry per
+// FINAL v2 completion model (14/14 personal keys + >= 1 valid entry per
 // section) the seeded stress profile scores exactly 100% → the Naukri-style
 // ring flips green immediately.
 //
@@ -40,7 +41,7 @@
 //     expressed through the canonical proofUrl field.
 //   • achtitle/achdesc stay inside the builder's TextEntry charset
 //     (letters/digits/space/.,'&/()-) so QuickCraft-handoff drafts never
-//     trip /create_resume field validation.
+//     trip /edit_resume field validation.
 
 // Explicit .js extension — matches the aiDraftUtils.js convention and keeps
 // the module importable by raw Node ESM probes (Vite resolves both forms).
@@ -64,9 +65,12 @@ export const makeVaultId = () => {
 }
 
 // --- Exact baseline dataset --------------------------------------------------
-// Personal details: ALL 13 canonical keys populated (the FINAL v2 stress
-// baseline fills altphone too — 13/13 earns the full 25-point personal
-// weight under the completion model).
+// Personal details: ALL 14 canonical keys populated (the FINAL v2 stress
+// baseline fills altphone too — Phase 1 adds the optional organisationalEmail,
+// a reserved-domain test address; 14/14 earns the full 25-point personal
+// weight under the completion model). Every email is ONE strict-regex-clean
+// address (the seeded profile passes the live form validation with zero
+// errors), and every date is strict ISO YYYY-MM-DD (or "Present").
 const PERSONAL_DETAILS = {
   firstname: 'Anshuman',
   lastname: 'Sahu',
@@ -75,6 +79,7 @@ const PERSONAL_DETAILS = {
   phone: '+91-8260878904',
   altphone: '+91-7539012267',
   email: 'odysseusnitw753@gmail.com',
+  organisationalEmail: 'odysseusnitw753@example.com',
   github: 'https://github.com/anshumansahu-stack',
   linkedin: 'https://www.linkedin.com/in/anshuman-sahu-a9799b2b4/',
   city: 'Jeypore',
@@ -590,7 +595,7 @@ const RESPONSIBILITIES = [
 // 120-200 character descriptions. achtitle/achdesc stay STRICTLY inside the
 // builder's TextEntry charset (letters/digits/space/.,'&/()- — no %, :, ;,
 // em/en dashes, quotes or +) so QuickCraft-handoff drafts never trip
-// /create_resume field validation.
+// /edit_resume field validation.
 const ACHIEVEMENTS = [
   {
     achtitle: 'Smart India Hackathon Finalist',
@@ -648,7 +653,8 @@ const ACHIEVEMENTS = [
 // Maps the stress-test baseline onto the PUT /api/vault payload: fresh UUID v4
 // vault_id on all 60 entries + canonical skill sanitization (skillstack capped
 // at 5 tags, exactly like the editor's save path; skillList uncapped like
-// TagInputNoLimit). personalDetails spreads all 13 keys verbatim.
+// TagInputNoLimit). personalDetails spreads all 14 keys verbatim (Phase 1 —
+// including the optional organisationalEmail).
 export const buildDummyVaultPayload = () => ({
   personalDetails: { ...PERSONAL_DETAILS },
   education: EDUCATION.map((item) => ({ ...item, vault_id: makeVaultId() })),

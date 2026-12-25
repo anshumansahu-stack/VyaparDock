@@ -222,9 +222,13 @@ export const stripEntryExtensions = (item) => {
   return rest
 }
 
+// Phase 1 — the 14-key personal schema (organisationalEmail added after the
+// primary email); assembleDraft copies every key verbatim from the vault's
+// personalDetails (or the manual-edit personal overlay).
 const PERSONAL_KEYS = [
   'firstname', 'lastname', 'currRole', 'currOrg', 'phone', 'altphone',
-  'email', 'github', 'linkedin', 'city', 'state', 'country', 'postalcode',
+  'email', 'organisationalEmail', 'github', 'linkedin', 'city', 'state',
+  'country', 'postalcode',
 ]
 
 // Assemble the canonical 19-key create_resume draft from canvas + vault.
@@ -237,7 +241,7 @@ const PERSONAL_KEYS = [
 //     (the bubble stays active — the entry is the same resume item, edited);
 //   • added[sectionKey] APPENDS entries created in the editor (never vault-
 //     backed — they ride the draft as-is);
-//   • personal OVERRIDES the 13 scalar personal keys.
+//   • personal OVERRIDES the 14 scalar personal keys.
 // overlays=null (every pre-Purification caller) keeps the exact legacy
 // behavior — the canonical create_resume contract is untouched.
 export const assembleDraft = (canvas, vault, templateId, overlays = null) => {

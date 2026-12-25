@@ -54,7 +54,9 @@ export const serializeResumeToText = (liveData) => {
   const roleLine = joinNonEmpty([data.currRole, data.currOrg], ' · ');
   if (roleLine) lines.push(roleLine);
 
-  const contactLine = [data.phone, data.altphone, data.email]
+  // Phase 1 — the optional organisationalEmail rides right after the primary
+  // email (dropped cleanly when blank).
+  const contactLine = [data.phone, data.altphone, data.email, data.organisationalEmail]
     .map(cleanText).filter(Boolean).join(' · ');
   if (contactLine) lines.push(contactLine);
 

@@ -360,7 +360,7 @@ const CreateResume = () => {
       // is pre-satisfied: aiStatus flips to 'accepted' (no pending-review
       // block on final submission). The optional template + single image ride
       // alongside the draft — imageUrl is re-injected AFTER normalizeAiDraft
-      // (which only rebuilds the strict 13 scalar keys) and only on the two
+      // (which only rebuilds the strict 14 scalar keys) and only on the two
       // left-aligned templates (classic hides the image slot).
       // Subphase 2D — QuickCraft "Proceed to Editor" handoff: the payload was
       // consumed atomically with its one-time flag during render
@@ -444,6 +444,7 @@ const CreateResume = () => {
       phone: '',
       altphone: '',
       email: '',
+      organisationalEmail: '',
       github: '',
       linkedin: '',
       city: '',
@@ -488,7 +489,8 @@ const CreateResume = () => {
     const updatedData = { ...methods.getValues() };
 
     if (currentStepName === 'personal_details') {
-      const personalKeys = ['firstname', 'lastname', 'currRole', 'currOrg', 'phone', 'altphone', 'email', 'github', 'linkedin', 'city', 'state', 'country', 'postalcode'];
+      // Phase 1 — the 14-key personal schema (organisationalEmail added).
+      const personalKeys = ['firstname', 'lastname', 'currRole', 'currOrg', 'phone', 'altphone', 'email', 'organisationalEmail', 'github', 'linkedin', 'city', 'state', 'country', 'postalcode'];
       personalKeys.forEach(key => updatedData[key] = '');
     } else {
       const stepToDataKey = {
@@ -535,11 +537,14 @@ const CreateResume = () => {
   const liveData = methods.watch() //This will watch the livedata of the form
 
   // The "Unsaved Changes" save prompt should only guard EXITS from the Resume
-  // Builder — step-to-step navigation (Next -> / <- Prev) inside /create_resume
-  // or /create-resume must never pop the modal. Progress is instead backed up
+  // Builder — step-to-step navigation (Next -> / <- Prev) inside /edit_resume
+  // (Phase 1 canonical route) or the legacy /create_resume / /create-resume
+  // redirect targets must never pop the modal. Progress is instead backed up
   // silently to localStorage by Stepper.handleNext / handlePrev.
   const isResumeBuilderPath = (pathname) =>
-    pathname.startsWith('/create_resume') || pathname.startsWith('/create-resume');
+    pathname.startsWith('/edit_resume') ||
+    pathname.startsWith('/create_resume') ||
+    pathname.startsWith('/create-resume');
 
   // Guardrail 1 (FINAL v2.1) — while ANY per-entry Garud AI enhancement
   // (✨ Enhance with Garud / ✨ Enhance One-Liner) is in flight, Save Resume /
@@ -624,7 +629,7 @@ const CreateResume = () => {
   }, [blocker, saveResume, methods, selectedTemplate]);
 
   // FINAL v2.1 — the route-aware "Load previous progress?" load gate is GONE:
-  // no startup SweetAlert, no silent cache restore. A plain /create_resume
+  // no startup SweetAlert, no silent cache restore. A plain /edit_resume
   // arrival (Path B — Home, any other route, refreshes) hydrates BLANK via
   // getCachedData; saved resumes load exclusively from Master Vault → Resume
   // Storage ("Load into Editor →"), and starting over is the Stepper's
@@ -765,7 +770,7 @@ const CreateResume = () => {
     // confirmed window.print() then always targets the clean sheet.
     if (!isViewForm) {
       toast.info('Opening the printable resume sheet…')
-      navigate('/create_resume/view_form')
+      navigate('/edit_resume/view_form')
       setTimeout(showGarudPrintTip, 500)
       return
     }
@@ -876,7 +881,8 @@ const CreateResume = () => {
   };
 
   // Purification — "← Back to QuickCraft": hand the EXACT current
-  // create_resume JSON state (every manual edit, refined bullet, the template
+  // edit_resume (canonical builder) JSON state (every manual edit, refined
+  // bullet, the template
   // choice and the image) back into /quick_craft DIRECTLY VIA ROUTER STATE
   // (Task 2: the sessionStorage channel — and its "browser storage is not
   // accessible" failure mode — is GONE). QuickCraft rebuilds the canvas from
@@ -1014,14 +1020,20 @@ const CreateResume = () => {
             }
 
             if (key === 'responsibilities') {
+              // Phase 1 — strict ISO date contract: both POR dates are MANDATORY
+              // (endDate exempt only while isCurrent / "Present") and must be
+              // strict YYYY-MM-DD; blank OR malformed entries block finalization.
+              const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
               const isPositionBlank = !item.position || (typeof item.position === 'string' && !item.position.trim());
               const isStartDateBlank = !item.startDate || (typeof item.startDate === 'string' && !item.startDate.trim());
+              const isStartDateMalformed = !isStartDateBlank && !ISO_DATE.test(String(item.startDate).trim());
               const isOrganisationBlank = !item.organisation || (typeof item.organisation === 'string' && !item.organisation.trim());
               // endDate is optional while the entry is marked isCurrent ("Present" is auto-stored)
               const isEndDateBlank = !item.isCurrent && item.endDate !== 'Present' && (!item.endDate || (typeof item.endDate === 'string' && !item.endDate.trim()));
+              const isEndDateMalformed = !item.isCurrent && item.endDate !== 'Present' && !!item.endDate && !ISO_DATE.test(String(item.endDate).trim());
               const isPosDescBlank = !item.posdescription || (typeof item.posdescription === 'string' && !item.posdescription.trim());
 
-              if (isPositionBlank || isStartDateBlank || isOrganisationBlank || isEndDateBlank || isPosDescBlank) {
+              if (isPositionBlank || isStartDateBlank || isStartDateMalformed || isOrganisationBlank || isEndDateBlank || isEndDateMalformed || isPosDescBlank) {
                 brokenPages.add(dataKeyToPageName[key]);
               }
             }
@@ -1124,7 +1136,7 @@ const CreateResume = () => {
             <div className="flex flex-wrap items-center justify-center gap-3 w-full">
               <button
                 type="button"
-                onClick={() => navigate('/create_resume/personal_details')}
+                onClick={() => navigate('/edit_resume/personal_details')}
                 className="inline-flex h-10 items-center rounded-full border border-white/20 bg-white/5 px-4 text-xs md:text-sm font-semibold text-white/80 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white"
               >
                 ← Edit Form Data

@@ -8,7 +8,8 @@ import { useLocation, useNavigate } from 'react-router'
 // • Click / tap toggles the menu — mobile friendly.
 // • Closes on outside click / tap and on every route change.
 // • Trigger mirrors the Navbutton active theme while on /quick_craft or
-//   /create_resume, so the dropdown reads as a first-class navbar link.
+//   /edit_resume (Phase 1 rename — /create_resume still resolves via the
+//   legacy redirect), so the dropdown reads as a first-class navbar link.
 
 // FINAL v2 — the navbar Create Resume entry routes signed-in users to Vault
 // Resume Storage (/vault?tab=resumes&mode=create): the "+ Create Blank Resume"
@@ -31,7 +32,7 @@ const MODE_OPTIONS = [
   {
     icon: '📝',
     name: 'Manual',
-    path: '/create_resume',
+    path: '/edit_resume',
     blurb: 'Step-by-step resume studio',
   },
 ]
@@ -42,7 +43,10 @@ const CreateResumeDropdown = () => {
   const containerRef = useRef(null)
   const [open, setOpen] = useState(false)
 
+  // Phase 1 — /edit_resume is canonical; /create_resume still lights the
+  // trigger during the brief legacy-redirect moment.
   const isActive =
+    location.pathname.startsWith('/edit_resume') ||
     location.pathname.startsWith('/create_resume') ||
     location.pathname.startsWith('/quick_craft')
 

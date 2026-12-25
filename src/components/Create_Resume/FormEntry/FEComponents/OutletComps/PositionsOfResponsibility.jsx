@@ -14,6 +14,10 @@ import RemoveButton from '../DynamicAdditionTools/RemoveButton'
 import IsCurrentCheckerButton from '../../../FormElements/FormAuxiliaries/IsCurrentCheckerButton'
 import DescriptionContainer from '../../../FormElements/Containers/DescriptionContainer'
 import OneLineDescriptionBox from '../../../../common/OneLineDescriptionBox'
+// Phase 1 — strict ISO date contract: the native <input type="date"> only
+// accepts YYYY-MM-DD; legacy strings are normalized at hydration (dateUtils)
+// and any residual malformed value fires an inline field error here.
+import { ISO_DATE_PATTERN } from '../../../utils/dateUtils'
 
 // Why did i use useWatch and useFieldArray right here, whilst the rest of the form logic is imported from datacontext from create_resume?
 // 
@@ -57,9 +61,13 @@ const PositionsOfResponsibility = () => {
                     methods.setValue(`responsibilities.${index}.endDate`, "Present");
                 }
             } else {
-                // If unchecked, clear it back out
+                // If unchecked, clear it back out — and immediately re-validate
+                // the end date so the mandatory-field inline error FIRES right
+                // away (Phase 1 strict POR date contract) instead of waiting
+                // for the next Next/Submit trigger.
                 if (methods.getValues(`responsibilities.${index}.endDate`) === "Present") {
                     methods.setValue(`responsibilities.${index}.endDate`, "");
+                    methods.trigger(`responsibilities.${index}.endDate`);
                 }
             }
         });
@@ -147,6 +155,9 @@ const PositionsOfResponsibility = () => {
                             </FormSubDiv>
                             <FormSubDiv>
                                 <FormLabel label="Start Date:"></FormLabel>
+                                {/* Phase 1 — MANDATORY + strict YYYY-MM-DD (the
+                                    blank case is owned by `required`; the format
+                                    guard catches any legacy/malformed value). */}
                                 <DateEntry
                                     item={`responsibilities.${index}.startDate`}
                                     placeholder='dd-mm-yyyy'
@@ -155,7 +166,11 @@ const PositionsOfResponsibility = () => {
                                     control={methods.control}
                                     validation={{
                                         required: "Start date is required",
-                                        validate: (val) => new Date(val) <= new Date() || "Date cannot be in future"
+                                        validate: (val) => {
+                                            if (!val) return true;
+                                            if (!ISO_DATE_PATTERN.test(val)) return "Date must be in strict YYYY-MM-DD format";
+                                            return new Date(val) <= new Date() || "Date cannot be in future";
+                                        }
                                     }}
                                 ></DateEntry>
                             </FormSubDiv>
@@ -172,9 +187,13 @@ const PositionsOfResponsibility = () => {
                                     formState={methods.formState}
                                     control={methods.control}
                                     validation={{
+                                        // Phase 1 — endDate is MANDATORY unless the
+                                        // entry is current ("Present" is auto-stored
+                                        // and the input is locked); strict ISO format.
                                         required: !isCurrentJob ? "End date is required" : false,
                                         validate: (value) => {
                                             if (isCurrentJob || value === "Present" || !value) return true;
+                                            if (!ISO_DATE_PATTERN.test(value)) return "Date must be in strict YYYY-MM-DD format";
                                             const start = methods.getValues(`responsibilities.${index}.startDate`);
                                             if (!start) return true;
                                             return new Date(value) > new Date(start) || "Must be after start date";

@@ -424,7 +424,7 @@ const AICopilotBar = ({
       // stay intact — collapse the popover and jump to the earliest error
       // page (the stepper syncs its index from the route).
       setOpen(false)
-      if (earliestStep) navigate(`/create_resume/${earliestStep}`)
+      if (earliestStep) navigate(`/edit_resume/${earliestStep}`)
       return
     }
 
@@ -442,7 +442,7 @@ const AICopilotBar = ({
     setDraftHistory([])
     setOpen(false)
     toast.success('CV approved and finalized — review and export your PDF.')
-    navigate('/create_resume/view_form')
+    navigate('/edit_resume/view_form')
   }
 
   const chipCls =

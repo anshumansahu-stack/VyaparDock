@@ -12,6 +12,10 @@
 // Explicit .js extension keeps this module valid plain-ESM (Node-testable)
 // while remaining fully compatible with the Vite resolver.
 import { sanitizeSkillTagList } from '../../utils/tagUtils.js'
+// Phase 1 — strict ISO date contract: every hydrated startDate/endDate is
+// normalized to YYYY-MM-DD (or "Present") so the native <input type="date">
+// inputs and PagePreview never desync on legacy strings ("Sep 2024", ...).
+import { toIsoDateInput } from '../../utils/dateUtils.js'
 
 // Explicit review statuses enforced on every Garud AI generated entry. The
 // builder blocks final submission & PDF export while ANY entry is still
@@ -57,7 +61,8 @@ export const todayISO = () => {
     .slice(0, 10)
 }
 
-// The 13 scalar (string) root keys of the resume form.
+// The 14 scalar (string) root keys of the resume form (Phase 1 added the
+// OPTIONAL organisationalEmail directly after the primary email).
 export const RESUME_STRING_KEYS = [
   'firstname',
   'lastname',
@@ -66,6 +71,7 @@ export const RESUME_STRING_KEYS = [
   'phone',
   'altphone',
   'email',
+  'organisationalEmail',
   'github',
   'linkedin',
   'city',
@@ -102,13 +108,16 @@ const asStringArray = (value) => {
 // Garud default-date rule: when the AI returns a null/empty date, a sensible
 // default is auto-filled — the current date for a missing start (or single)
 // date, or the literal "Present" when the entry is marked current.
-const startDateFor = (item) => asString(item.startDate) || todayISO()
+// Phase 1 — every value is FIRST normalized to strict ISO YYYY-MM-DD (legacy
+// "Sep 2024" / "2025-05" / "2023" strings become input-ready dates; invalid
+// non-empty values blank out and fall through to the default).
+const startDateFor = (item) => toIsoDateInput(asString(item.startDate)) || todayISO()
 
 // endDate is the literal string "Present" when the isCurrent checkbox is on;
 // a missing end date otherwise defaults to the current date.
 const endDateFor = (item) => {
   if (asBool(item.isCurrent)) return 'Present'
-  return asString(item.endDate) || todayISO()
+  return toIsoDateInput(asString(item.endDate)) || todayISO()
 }
 
 // Resolves the explicit review status of a Garud generated entry: the status
@@ -124,8 +133,8 @@ const aiStatusFor = (item, previousItem) => {
   return 'pending'
 }
 
-// Normalizes a backend AI draft into the exact 19-key form schema:
-// 13 string keys + education, experiences, projects, technicalskills,
+// Normalizes a backend AI draft into the exact 20-key form schema:
+// 14 string keys + education, experiences, projects, technicalskills,
 // responsibilities, achievementsandcertifications (all valid arrays, with
 // non-empty skillList arrays guaranteed for technicalskills).
 //
@@ -133,7 +142,7 @@ const aiStatusFor = (item, previousItem) => {
 // - every entry of the five review sections carries an explicit `aiStatus`
 //   ('pending' | 'accepted' | 'rejected');
 // - null/empty dates are auto-filled with defaults (see startDateFor /
-//   endDateFor);
+//   endDateFor) and every date is normalized to strict ISO YYYY-MM-DD;
 // - all skill tags are sanitized against the tag validation regex, split into
 //   valid smaller tags when compound/invalid, capitalized and deduplicated.
 //

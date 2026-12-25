@@ -10,7 +10,14 @@ import { TypeAnimation } from 'react-type-animation'
 // hyphenated paths redirect to the canonical underscore routes before ever
 // reaching the Navbar, so only canonical prefixes are checked here.
 const getSuffix = (pathname) => {
-  if (pathname.startsWith('/quick_craft') || pathname.startsWith('/create_resume')) return 'Craft.';
+  // Phase 1 — /edit_resume is the canonical builder route; /create_resume
+  // (and the hyphenated legacy paths) still morph the brand for the brief
+  // moment before their <Navigate replace /> redirects land.
+  if (
+    pathname.startsWith('/quick_craft') ||
+    pathname.startsWith('/edit_resume') ||
+    pathname.startsWith('/create_resume')
+  ) return 'Craft.';
   if (pathname.startsWith('/karman_o_meter')) return 'Parse.';
   if (pathname.startsWith('/sandhaan')) return 'Search.';
   return 'Dock.';

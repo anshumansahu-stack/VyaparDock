@@ -474,7 +474,9 @@ const QuickCraftWorkspace = () => {
     } catch {
       // Storage unavailable — the builder's blank-hydration path takes over.
     }
-    navigate('/create_resume')
+    // Phase 1 — /edit_resume is the canonical builder route (the legacy
+    // /create_resume keeps resolving via the <Navigate replace> redirect).
+    navigate('/edit_resume')
   }
 
   // --- Auth gating states (guest → sign-in CTA; no vault → reload CTA) ---

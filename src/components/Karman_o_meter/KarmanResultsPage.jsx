@@ -156,7 +156,8 @@ const KarmanResultsPage = () => {
   // JSON: personal details, education, experiences, projects, technical
   // skills, POR + achievements — extracted from the PDF upload OR the raw
   // text input, whichever fed the audit) and hands the draft over with a
-  // `manual: true` marker: /create_resume hydrates the parsed CV SILENTLY (no
+  // `manual: true` marker: /edit_resume (Phase 1 rename — the legacy
+  // /create_resume redirects here) hydrates the parsed CV SILENTLY (no
   // "Garud has made changes" toast, no auto-opened popover — the user stays
   // in control and the suggestedSkills banner owns the entry). With no
   // extracted resume text (rare), it degrades to the legacy banner-only
@@ -181,7 +182,7 @@ const KarmanResultsPage = () => {
         // storage may be unavailable; ignore
       }
       setSelectorOpen(false)
-      navigate('/create_resume', {
+      navigate('/edit_resume', {
         state: { suggestedSkills: missing_skills, from: 'karman_o_meter' },
       })
       return
@@ -249,7 +250,7 @@ const KarmanResultsPage = () => {
         // storage may be unavailable; ignore
       }
       setSelectorOpen(false)
-      navigate('/create_resume')
+      navigate('/edit_resume')
     } catch (error) {
       setDraftError(
         error?.message || 'Something went wrong while preparing your CV for manual editing.'
@@ -330,7 +331,7 @@ const KarmanResultsPage = () => {
       } catch {
         // storage may be unavailable; ignore
       }
-      // One-time consumed handoff flag: tells /create_resume that this is a
+      // One-time consumed handoff flag: tells /edit_resume that this is a
       // PATH A arrival (direct from Karman-o-Meter with a Garud draft) — no
       // "Load previous progress?" dialog, the latched "Garud has made changes
       // to your CV" toast and the one auto-opened popover. Consumed (removed)
@@ -340,7 +341,7 @@ const KarmanResultsPage = () => {
       } catch {
         // storage may be unavailable; ignore
       }
-      navigate('/create_resume')
+      navigate('/edit_resume')
     } catch (error) {
       setDraftError(error?.message || 'Something went wrong while drafting your CV.')
     } finally {

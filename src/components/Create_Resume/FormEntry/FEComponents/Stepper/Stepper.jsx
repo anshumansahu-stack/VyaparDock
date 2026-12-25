@@ -36,7 +36,8 @@ const Stepper = () => {
   const getFieldsForStep = (stepName) => {
     switch (stepName) {
       case 'personal_details':
-        return ['firstname', 'lastname', 'currRole', 'currOrg', 'phone', 'altphone', 'email', 'github', 'linkedin', 'city', 'state', 'country', 'postalcode']
+        // Phase 1 — the 14-key personal schema (organisationalEmail added).
+        return ['firstname', 'lastname', 'currRole', 'currOrg', 'phone', 'altphone', 'email', 'organisationalEmail', 'github', 'linkedin', 'city', 'state', 'country', 'postalcode']
       case 'education':
         return ['education']
       case 'professional_experience':
@@ -73,7 +74,7 @@ const Stepper = () => {
     })
     if (confirmClear.isConfirmed) {
       handleResetAllData();
-      navigate('/create_resume/personal_details');
+      navigate('/edit_resume/personal_details');
     }
   };
 
@@ -111,7 +112,7 @@ const Stepper = () => {
     // the cache itself; resumes persist in the MongoDB Master Vault.)
 
     if (!isSecondLastStep && currentIndex + 1 < FORM_STEPS.length - 1) {
-      navigate(`/create_resume/${FORM_STEPS[currentIndex + 1]}`)
+      navigate(`/edit_resume/${FORM_STEPS[currentIndex + 1]}`)
     }
   }
 
@@ -119,7 +120,7 @@ const Stepper = () => {
     if (isLastStep) return;
 
     if (!isFirstStep) {
-      navigate(`/create_resume/${FORM_STEPS[currentIndex - 1]}`)
+      navigate(`/edit_resume/${FORM_STEPS[currentIndex - 1]}`)
     }
   }
 
@@ -199,7 +200,7 @@ const Stepper = () => {
 
       });
       onSubmit(formData);
-      navigate('/create_resume/view_form');
+      navigate('/edit_resume/view_form');
     }
 
     else {
@@ -220,7 +221,7 @@ const Stepper = () => {
       })
       console.log(formValid)
       const firstErrorSite = formValid[0].toLowerCase().replaceAll(' ', '_')
-      navigate(`/create_resume/${firstErrorSite}`)
+      navigate(`/edit_resume/${firstErrorSite}`)
     }
   };
 
@@ -250,7 +251,7 @@ const Stepper = () => {
   }, [currentIndex, isSecondLastStep, isFirstStep, methods, FORM_STEPS])
 
   const handleEdit = () => {
-    navigate('/create_resume/achievements_and_certifications')
+    navigate('/edit_resume/achievements_and_certifications')
   }
 
   return (

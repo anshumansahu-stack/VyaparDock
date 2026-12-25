@@ -16,9 +16,10 @@ const PersonalDetails = () => {
       {/* //FormProvider is imported here itself */}
       <FormTitle title="Personal Details"></FormTitle>
       <ObjectContainer>
-        {/* Single-column slate glass card: all 13 personal fields flow in one
-            logical top-to-bottom order — the legacy split left/right FormDiv
-            columns are gone, so no field ever stacks out of sequence. */}
+        {/* Single-column slate glass card: all 14 personal fields (Phase 1
+            added the OPTIONAL organisationalEmail) flow in one logical
+            top-to-bottom order — the legacy split left/right FormDiv columns
+            are gone, so no field ever stacks out of sequence. */}
         <FormDiv>
           <FormSubDiv>
             <FormLabel label="First name:"></FormLabel>
@@ -87,7 +88,7 @@ const PersonalDetails = () => {
               validation={{
                 required: "Name of Current Organisation is required",
                 minLength: { value: 2, message: "Must be at least 2 characters" },
-                maxLength: { value: 40, message: "Must be under 40 characters" },
+                maxLength: { value: 60, message: "Must be under 60 characters" }, // Phase 1 — cap raised 40 → 60 (mirrors the backend step6 _SCALAR_FIELD_LIMITS currOrg limit)
                 pattern: {
                   value: /^[\p{L}0-9\s.,'&/()-]+$/u,
                   message: "Contains invalid characters"
@@ -133,6 +134,22 @@ const PersonalDetails = () => {
               validation={{
                 required: "Email is required",
                 pattern: { value: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, message: "Invalid email format" }
+              }}
+            ></TextEntry>
+          </FormSubDiv>
+          {/* Phase 1 — OPTIONAL organisational email (strict email regex, never
+              required): rendered directly under the primary email so the two
+              contact addresses stay adjacent in the form + PagePreview header. */}
+          <FormSubDiv>
+            <FormLabel label="Org. Email:"></FormLabel>
+            <TextEntry
+              item='organisationalEmail'
+              placeholder='org@company.com (optional)'
+              register={methods.register}
+              formState={methods.formState}
+              control={methods.control}
+              validation={{
+                pattern: { value: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, message: "Invalid organisational email format" }
               }}
             ></TextEntry>
           </FormSubDiv>

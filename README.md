@@ -38,7 +38,7 @@ Deterministic, reproducible diagnostics — no LLM involved in scoring.
 `pipeline/step6_resumeGenerator.py` · `POST /generate-resume-draft` · NVIDIA NIM.
 
 - **Strict-JSON structuring via NVIDIA NIM:** the raw `extracted_resume_text` returned by `/analyse` plus the target JD are sent to **`qwen/qwen4-35b-a3b`** (with automatic fallback to **`google/gemma-3-12b-it`** on upstream errors) through the OpenAI-compatible chat completions API at `temperature=0.2`.
-- **Schema sanitizer:** a deterministic Python post-processor guarantees the model output matches the frontend form schema *exactly* — all 19 top-level keys, exact casing, zero `null`s, normalized dates, `\n– ` bullet separators, capped skill stacks, non-empty `skillList` arrays.
+- **Schema sanitizer:** a deterministic Python post-processor guarantees the model output matches the frontend form schema *exactly* — all 20 top-level keys (Phase 1 added the optional `organisationalEmail`), exact casing, zero `null`s, normalized dates, `\n– ` bullet separators, capped skill stacks, non-empty `skillList` arrays.
 - **Grounded tailoring:** every personal fact (employers, degrees, GPA, dates) must come from the uploaded resume — the model is forbidden from inventing experience. Experience bullets are rewritten with strong action verbs and measurable impact aligned to the JD.
 - **Bounded iterative refinement:** "Tell Garud what to refine" (plus 3 quick chips) applies surgical refinement instructions; a hard stop at **5 rounds** (`MAX_GARUD_ROUNDS`) prevents endless churn, with a Draft `v{N}` version stack and one-click Undo.
 - **Anti-hallucination `[VERIFY]` tags:** unverified skill suggestions land in a `Suggested Skills [VERIFY]` category and any inferred claim is tagged `[VERIFY]`. A live amber counter on the builder and the Garud FAB tracks them; **Approve & Finalize** recursively strips all markers only after explicit user review.
@@ -55,7 +55,7 @@ Deterministic, reproducible diagnostics — no LLM involved in scoring.
   | **Executive Minimal** | Editorial serif name + Inter body · airy 1px rules | Experience & skills-forward |
 
 - **True selectable-text vector PDF:** export uses a native `window.print()` pipeline (no html2pdf/rasterization) with a zero-margin `@page` and a full-bleed `.papertoprint` A4 sheet — exported PDFs contain 100% selectable, OCR/ATS-parseable vector type at full scale.
-- **1-click Zero-Upload Re-Audit:** from `/create_resume/view_form`, the live form state is serialized to text (`utils/serializeResume.js`) and POSTed directly as `resume_text` to `/analyse` — either against the **Old JD** (instant re-score) or a **New JD** (pre-loaded draft, refresh-safe via sessionStorage).
+- **1-click Zero-Upload Re-Audit:** from `/edit_resume/view_form` (Phase 1 rename — the legacy `/create_resume` redirects here), the live form state is serialized to text (`utils/serializeResume.js`) and POSTed directly as `resume_text` to `/analyse` — either against the **Old JD** (instant re-score) or a **New JD** (pre-loaded draft, refresh-safe via sessionStorage).
 
 ---
 
@@ -87,7 +87,7 @@ Deterministic, reproducible diagnostics — no LLM involved in scoring.
 |  (PyMuPDF/pdfplumber  (NFKC + token      (TF-IDF cosine   (POS-filtered gap    |
 |   4-stage fallback)    normalization)     + JD coverage)   analysis)           |
 |                                                                                |
-|  step6_resumeGenerator  ->  schema sanitizer (19-key form contract, [VERIFY])  |
+|  step6_resumeGenerator  ->  schema sanitizer (20-key form contract, [VERIFY])  |
 +----------------------------------+---------------------------------------------+
                                    v
 +--------------------------------------------------------------------------------+

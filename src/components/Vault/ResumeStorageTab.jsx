@@ -177,7 +177,9 @@ const ResumeStorageTab = ({ resumes, showCreateBlank, onDelete, onLoad, onLoadQu
           <div className='flex flex-wrap gap-2'>
             <button
               type='button'
-              onClick={() => navigate('/create_resume')}
+              // Phase 1 — /edit_resume is the canonical builder route (the
+              // legacy /create_resume keeps resolving via the redirect).
+              onClick={() => navigate('/edit_resume')}
               className='cursor-pointer rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/20'
             >
               📝 Blank Manual Builder

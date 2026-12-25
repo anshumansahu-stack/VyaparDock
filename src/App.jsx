@@ -54,9 +54,10 @@ const KarmanRouteProvider = ({ children }) => {
   );
 };
 
-// Child routes shared by /create_resume (the legacy /create-resume hyphenated
-// paths redirect here via LegacyPathRedirect below).
-const createResumeChildRoutes = [
+// Child routes shared by /edit_resume (Phase 1 rename — the legacy
+// /create_resume, /create-resume and /create-resume/* paths all redirect here
+// via LegacyPathRedirect below).
+const editResumeChildRoutes = [
   {
     path: 'personal_details',
     element:
@@ -99,12 +100,13 @@ const createResumeChildRoutes = [
   }
 ]
 
-// Landing on bare /create_resume (e.g. from the Home mode chooser, the navbar
-// Create Resume dropdown, or the legacy /create-resume redirects with
-// suggestedSkills in location.state) forwards that state into the builder flow.
-const CreateResumeEntryRedirect = () => {
+// Landing on bare /edit_resume (e.g. from the Home mode chooser, the navbar
+// Create Resume dropdown, or the legacy /create_resume + /create-resume
+// redirects with loadResume / suggestedSkills in location.state) forwards that
+// state into the builder flow.
+const EditResumeEntryRedirect = () => {
   const location = useLocation()
-  return <Navigate to="/create_resume/personal_details" replace state={location.state} />
+  return <Navigate to="/edit_resume/personal_details" replace state={location.state} />
 }
 
 // Subphase 2A — legacy hyphenated path redirects. Bookmarks, internal links and
@@ -127,20 +129,23 @@ const router = createBrowserRouter([
       </UniversalWrapper>
   },
   {
-    path: "/create_resume",
+    // Phase 1 rename — the manual resume builder's canonical route is now
+    // /edit_resume (the legacy /create_resume keeps resolving via the
+    // <Navigate to="/edit_resume" replace /> redirect registered below).
+    path: "/edit_resume",
     element:
       <UniversalWrapper>
         <Navbar></Navbar>
         <CreateResume></CreateResume>
       </UniversalWrapper>,
     children: [
-      // Bare /create_resume (Home mode chooser + navbar dropdown "Manual")
+      // Bare /edit_resume (Home mode chooser + navbar dropdown "Manual")
       // lands on the first builder step, forwarding any router state.
       {
         index: true,
-        element: <CreateResumeEntryRedirect />
+        element: <EditResumeEntryRedirect />
       },
-      ...createResumeChildRoutes
+      ...editResumeChildRoutes
     ]
   },
   {
@@ -193,10 +198,19 @@ const router = createBrowserRouter([
         <VaultPage></VaultPage>
       </UniversalWrapper>
   },
+  // --- Phase 1: /create_resume → /edit_resume rename (never 404) ------------
+  // Legacy bookmarks/links (and the bare <Navigate to="/edit_resume" replace />
+  // redirect the route contract requires) land here and resolve to the
+  // canonical editor routes — preserving the sub-path AND the router state
+  // (loadResume handoffs, suggestedSkills, from...).
+  {
+    path: '/create_resume/*',
+    element: <LegacyPathRedirect legacyPrefix='/create_resume' canonicalPrefix='/edit_resume' />
+  },
   // --- Subphase 2A: legacy hyphenated path redirects (never 404) -----------
   {
     path: '/create-resume/*',
-    element: <LegacyPathRedirect legacyPrefix='/create-resume' canonicalPrefix='/create_resume' />
+    element: <LegacyPathRedirect legacyPrefix='/create-resume' canonicalPrefix='/edit_resume' />
   },
   {
     path: '/karman-o-meter/*',

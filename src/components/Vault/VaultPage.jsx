@@ -1,6 +1,7 @@
 // /vault — Master Profile Vault editor (Subphase 2B).
 // Seven sections mirroring the exact ATS-friendly create_resume JSON schema:
-// Personal Details (the strict 13-key scalar schema) + six unlimited-entry
+// Personal Details (the strict 14-key scalar schema — Phase 1 added the
+// optional organisationalEmail) + six unlimited-entry
 // arrays (Education, Professional Experience, Projects, Technical Skills,
 // Positions of Responsibility, Achievements & Certifications). Every save
 // runs through PUT /api/vault — the backend canonicalizes (strict
@@ -16,6 +17,10 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../Auth/AuthContext'
 import { completionColor } from '../Auth/completionColor'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
+// Phase 1 — strict ISO date contract + the save-path validation helpers
+// (the /vault editor mirrors the builder's DateEntry rules + the backend's
+// vault_store.validate_responsibility_dates).
+import { ISO_DATE_PATTERN, normalizeEntryDates } from '../Create_Resume/utils/dateUtils'
 import Swal from 'sweetalert2'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import { VAULT_ARTIFACT_DELETE_ENDPOINT, VAULT_RESUME_ENDPOINT } from '../../config'
@@ -36,8 +41,10 @@ import OneLineDescriptionBox from '../common/OneLineDescriptionBox'
 import { useGarudRequestsActive } from '../../utils/garudRequests'
 import { allowClick } from '../../utils/clickGuard'
 
-// The exact 13-key create_resume personalDetails schema (labels mirror the
-// builder's PersonalDetails step).
+// The exact 14-key create_resume personalDetails schema (labels mirror the
+// builder's PersonalDetails step). Phase 1 added the OPTIONAL
+// organisationalEmail directly after the primary email (strict email regex,
+// never required).
 const PERSONAL_FIELDS = [
   { key: 'firstname', label: 'First name' },
   { key: 'lastname', label: 'Last name' },
@@ -46,6 +53,7 @@ const PERSONAL_FIELDS = [
   { key: 'phone', label: 'Phone' },
   { key: 'altphone', label: 'Alt. Phone' },
   { key: 'email', label: 'Email' },
+  { key: 'organisationalEmail', label: 'Org. Email' },
   { key: 'city', label: 'City' },
   { key: 'state', label: 'State' },
   { key: 'country', label: 'Country' },
@@ -221,6 +229,10 @@ const pickArtifacts = (vaultValue) => ({
 // comma-separated string and re-sanitizes on save with the frontend canonical
 // rules (tagUtils.js — the byte-identical sibling of the backend
 // canonicalTags.json pipeline). The backend re-sanitizes EVERY write anyway.
+// Phase 1 — every stored startDate/endDate is ALSO normalized to strict ISO
+// YYYY-MM-DD ("Present" survives) on the way into the draft (the editor inputs
+// then never desync on legacy strings like "Sep 2024") and again on the way
+// out for Projects + POR (the backend's strict ISO storage contract).
 
 const emptyPersonalDraft = () =>
   Object.fromEntries(PERSONAL_FIELDS.map((field) => [field.key, '']))
@@ -237,11 +249,11 @@ const toDraftItem = (item) => ({
 
 const vaultToDraft = (vault) => ({
   personalDetails: { ...emptyPersonalDraft(), ...(vault?.personalDetails || {}) },
-  education: (vault?.education || []).map(toDraftItem),
-  experiences: (vault?.experiences || []).map(toDraftItem),
-  projects: (vault?.projects || []).map(toDraftItem),
+  education: (vault?.education || []).map((item) => toDraftItem(normalizeEntryDates(item))),
+  experiences: (vault?.experiences || []).map((item) => toDraftItem(normalizeEntryDates(item))),
+  projects: (vault?.projects || []).map((item) => toDraftItem(normalizeEntryDates(item))),
   technicalSkills: (vault?.technicalSkills || []).map(toDraftItem),
-  responsibilities: (vault?.responsibilities || []).map(toDraftItem),
+  responsibilities: (vault?.responsibilities || []).map((item) => toDraftItem(normalizeEntryDates(item))),
   achievements: (vault?.achievements || []).map(toDraftItem),
 })
 
@@ -250,15 +262,63 @@ const draftToVault = (draft) => ({
   education: draft.education || [],
   experiences: draft.experiences || [],
   projects: (draft.projects || []).map((item) => ({
-    ...item,
+    ...normalizeEntryDates(item),
     skillstack: sanitizeSkillTagList(item.skillstack || '', { maxTags: 5 }),
   })),
   technicalSkills: (draft.technicalSkills || [])
     .map((item) => ({ ...item, skillList: sanitizeSkillTagList(item.skillList || '') }))
     .filter((item) => item.skillList.length > 0),
-  responsibilities: draft.responsibilities || [],
+  responsibilities: (draft.responsibilities || []).map(normalizeEntryDates),
   achievements: draft.achievements || [],
 })
+
+// --- Phase 1 — strict save-path validation -----------------------------------
+// Mirrors the builder's field rules + the backend contract:
+//   • email / organisationalEmail must be strict single-address emails when
+//     populated (the optional organisationalEmail regex is byte-identical to
+//     the builder's PersonalDetails step);
+//   • every CONTENT-CARRYING Positions of Responsibility entry needs a
+//     mandatory strict-ISO startDate + endDate (endDate exempt ONLY while
+//     isCurrent / "Present") — blank OR malformed values fire inline field
+//     errors and BLOCK the save (the backend's
+//     vault_store.validate_responsibility_dates answers HTTP 422 for the same
+//     violation). Ghost entries (added but untouched) never block — the
+//     completion model's ghost rule.
+const EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
+
+const validateVaultDraft = (draftValue) => {
+  const errors = {}
+  const personal = draftValue?.personalDetails || {}
+  for (const [key, message] of [
+    ['email', 'Invalid email format'],
+    ['organisationalEmail', 'Invalid organisational email format'],
+  ]) {
+    const value = String(personal[key] ?? '').trim()
+    if (value && !EMAIL_PATTERN.test(value)) errors[`personalDetails.${key}`] = message
+  }
+  ;(draftValue?.responsibilities || []).forEach((item, index) => {
+    const hasContent = ['position', 'organisation', 'posdescription', 'startDate', 'endDate'].some(
+      (key) => String(item?.[key] ?? '').trim() !== '',
+    )
+    if (!hasContent) return // ghost card — never blocks
+    const label = String(item?.position ?? '').trim() || `Entry ${index + 1}`
+    const start = String(item?.startDate ?? '').trim()
+    const end = String(item?.endDate ?? '').trim()
+    if (!start) {
+      errors[`responsibilities.${index}.startDate`] = `${label}: Start date is required`
+    } else if (!ISO_DATE_PATTERN.test(start)) {
+      errors[`responsibilities.${index}.startDate`] = `${label}: Use strict YYYY-MM-DD format`
+    }
+    if (!item?.isCurrent && end !== 'Present') {
+      if (!end) {
+        errors[`responsibilities.${index}.endDate`] = `${label}: End date is required (or tick Current)`
+      } else if (!ISO_DATE_PATTERN.test(end)) {
+        errors[`responsibilities.${index}.endDate`] = `${label}: Use YYYY-MM-DD or Present`
+      }
+    }
+  })
+  return errors
+}
 
 // --- Shared editor primitives -----------------------------------------------
 
@@ -267,8 +327,9 @@ const inputClasses =
 
 // `disabled` cleanly locks a field (the v1 invariant locks a current entry's
 // endDate to "Present") — dimmed + not-allowed cursor, value preserved and
-// still submitted with the entry.
-const FieldControl = ({ field, value, onChange, disabled = false }) => {
+// still submitted with the entry. Phase 1 — `error` renders the inline
+// field-level validation message (rose text + ringed border) under the input.
+const FieldControl = ({ field, value, onChange, disabled = false, error = '' }) => {
   if (field.type === 'checkbox') {
     return (
       <label className='flex items-center gap-2 text-xs text-white/70 sm:mt-5'>
@@ -292,8 +353,9 @@ const FieldControl = ({ field, value, onChange, disabled = false }) => {
           placeholder={field.placeholder}
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
-          className={`${inputClasses} resize-y ${disabled ? 'cursor-not-allowed text-white/35' : ''}`}
+          className={`${inputClasses} resize-y ${disabled ? 'cursor-not-allowed text-white/35' : ''} ${error ? 'border-rose-400/70' : ''}`}
         />
+        {error && <span className='text-[11px] font-bold text-rose-300'>{error}</span>}
       </label>
     )
   }
@@ -306,8 +368,9 @@ const FieldControl = ({ field, value, onChange, disabled = false }) => {
         placeholder={field.placeholder}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
-        className={disabled ? `${inputClasses} cursor-not-allowed text-white/35` : inputClasses}
+        className={`${disabled ? `${inputClasses} cursor-not-allowed text-white/35` : inputClasses} ${error ? 'border-rose-400/70' : ''}`}
       />
+      {error && <span className='text-[11px] font-bold text-rose-300'>{error}</span>}
     </label>
   )
 }
@@ -344,6 +407,10 @@ const VaultPage = () => {
   const [draft, setDraft] = useState(() => vaultToDraft(vault))
   const [saving, setSaving] = useState(false)
   const [openSections, setOpenSections] = useState(() => new Set(['personalDetails']))
+  // Phase 1 — inline field-level validation errors (keyed
+  // 'section.index.fieldKey' / 'personalDetails.fieldKey'), populated by
+  // validateVaultDraft on Save and cleared per-field on the next edit.
+  const [entryErrors, setEntryErrors] = useState({})
 
   // Re-seed the draft whenever the stored vault changes (first load, after a
   // save) — render-phase reset pattern (same as the navbar dropdowns; no
@@ -445,9 +512,10 @@ const VaultPage = () => {
     source: 'saved-resume',
   })
 
-  // "Load into Editor →" — /create_resume hydrates from location.state
-  // (.loadResume): full canonical JSON + template + image, aiStatus
-  // pre-accepted, blank default state overridden.
+  // "Load into Editor →" — /edit_resume (Phase 1 rename — the legacy
+  // /create_resume redirects here) hydrates from location.state (.loadResume):
+  // full canonical JSON + template + image, aiStatus pre-accepted, blank
+  // default state overridden.
   const loadResumeIntoEditor = (resume) => {
     const snapshot = resolveResumeSnapshot(resume)
     if (!snapshot) {
@@ -458,7 +526,7 @@ const VaultPage = () => {
     if (loadResume.resumeId) {
       setActiveResume({ resumeId: loadResume.resumeId, title: loadResume.title })
     }
-    navigate('/create_resume', { state: { loadResume } })
+    navigate('/edit_resume', { state: { loadResume } })
   }
 
   // "Load into QuickCraft →" — QuickCraft rebuilds the canvas from
@@ -637,7 +705,18 @@ const VaultPage = () => {
     })
   }
 
+  // Phase 1 — drop the inline error for one field (identity-stable when the
+  // key has no error, so no cascading re-renders).
+  const clearFieldError = (errorKey) =>
+    setEntryErrors((prev) => {
+      if (!(errorKey in prev)) return prev
+      const next = { ...prev }
+      delete next[errorKey]
+      return next
+    })
+
   const setPersonalField = (key, value) => {
+    clearFieldError(`personalDetails.${key}`)
     setDraft((prev) => ({
       ...prev,
       personalDetails: { ...prev.personalDetails, [key]: value },
@@ -657,6 +736,8 @@ const VaultPage = () => {
   // A hand-typed "Present" on an unlocked entry is left as typed (free-text
   // editor agency — the backend stores dates as entered and accepts it).
   const setEntryField = (section, index, key, value) => {
+    // Phase 1 — editing a field immediately clears its inline error.
+    clearFieldError(`${section}.${index}.${key}`)
     setDraft((prev) => ({
       ...prev,
       [section]: prev[section].map((item, i) => {
@@ -709,6 +790,25 @@ const VaultPage = () => {
     // Guardrail 1 — locked while a Garud AI request (README ingestion /
     // per-entry enhancer) is in flight.
     if (saving || garudAiBusy) return
+    // Phase 1 — strict validation gate: email formats + the mandatory POR
+    // date contract. Blank/malformed values fire INLINE field errors (the
+    // responsible sections auto-open) and BLOCK the save — the backend PUT
+    // /api/vault answers HTTP 422 for the same violation.
+    const validationErrors = validateVaultDraft(draft)
+    if (Object.keys(validationErrors).length > 0) {
+      setEntryErrors(validationErrors)
+      setOpenSections((prev) => {
+        const next = new Set(prev)
+        next.add('personalDetails')
+        next.add('responsibilities')
+        return next
+      })
+      toast.error(
+        'Fix the highlighted fields — Positions of Responsibility need mandatory YYYY-MM-DD dates (unless Current), and emails must be valid single addresses.'
+      )
+      return
+    }
+    setEntryErrors({})
     setSaving(true)
     try {
       await updateVault(draftToVault(draft))
@@ -865,6 +965,7 @@ const VaultPage = () => {
                 key={field.key}
                 field={field}
                 value={draft.personalDetails[field.key]}
+                error={entryErrors[`personalDetails.${field.key}`] || ''}
                 onChange={(value) => setPersonalField(field.key, value)}
               />
             ))}
@@ -931,6 +1032,8 @@ const VaultPage = () => {
                             value={item[field.key]}
                             // v1 invariant: a current entry's endDate locks to "Present"
                             disabled={field.key === 'endDate' && Boolean(item.isCurrent)}
+                            // Phase 1 — inline mandatory-date / format errors.
+                            error={entryErrors[`${section.key}.${index}.${field.key}`] || ''}
                             onChange={(value) =>
                               setEntryField(section.key, index, field.key, value)
                             }

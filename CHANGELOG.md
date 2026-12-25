@@ -1,3 +1,37 @@
+[2026-12-24] - Frontend: Phase 1 — 60-char Organisation Cap, organisationalEmail, /edit_resume Route Rename & Strict POR Date Contract
+
+• Files Deleted:
+	• None
+• Files Created:
+	• src/components/Create_Resume/utils/dateUtils.js
+• Files Modified:
+	• src/App.jsx
+	• src/components/Navbar.jsx
+	• src/components/buttons/CreateResumeDropdown.jsx
+	• src/components/Home/ModeChooserModal.jsx
+	• src/components/Create_Resume/CreateResume.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/AICopilotBar.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/aiDraftUtils.js
+	• src/components/Create_Resume/FormEntry/FEComponents/Stepper/Stepper.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/PersonalDetails.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/OutletComps/PositionsOfResponsibility.jsx
+	• src/components/Create_Resume/PagePreview/PageComponent/Header/Header.jsx
+	• src/components/Create_Resume/utils/serializeResume.js
+	• src/components/QuickCraftWorkspace/canvasModel.js
+	• src/components/QuickCraftWorkspace/QuickCraftWorkspace.jsx
+	• src/components/Karman_o_meter/KarmanResultsPage.jsx
+	• src/components/Vault/VaultPage.jsx
+	• src/components/Vault/vaultAnshumanLoader.js
+	• src/components/Vault/vaultDummySeed.js
+	• README.md
+• Changes Made:
+	• **Task 1 — organisation cap 40 → 60:** the PersonalDetails `currOrg` validator now allows 60 characters (message "Must be under 60 characters"), mirroring the backend `step6_resumeGenerator._SCALAR_FIELD_LIMITS` `currOrg` limit raised 40 → 60 in the same phase. The repeatable-section organisation fields (Education / POR) were already capped at 100 ≥ 60, so no section validator needed tightening.
+	• **Task 2 — optional `organisationalEmail` (strict email regex):** added to the canonical schema surface everywhere — `RESUME_STRING_KEYS` (13 → 14 scalar keys), the PersonalDetails step (new "Org. Email:" TextEntry under the primary email, optional + the byte-identical strict email pattern), the /vault User Info form (`PERSONAL_FIELDS` "Org. Email"), the PagePreview Header contact row (renders directly after the primary email on all three templates, dropped cleanly when blank via the existing `filter(Boolean)`), `serializeResume.js` contact line, `canvasModel.js` `PERSONAL_KEYS` (QuickCraft assembleDraft), the CreateResume blank-reset baseline + per-page personal-keys list, and the Stepper's personal_details trigger list.
+	• **Task 3 — /create_resume → /edit_resume everywhere:** App.jsx now registers the canonical `/edit_resume` route (`editResumeChildRoutes` + `EditResumeEntryRedirect` index redirect) with a legacy `'/create_resume/*'` → `LegacyPathRedirect canonicalPrefix='/edit_resume'` entry — a `<Navigate to={...} replace />` that preserves the sub-path AND the router state (loadResume / suggestedSkills handoffs), so legacy bookmarks and links still resolve; the hyphenated `/create-resume/*` legacy target also now lands on `/edit_resume`. Every in-app target was renamed: Navbar brand suffix, CreateResumeDropdown "Manual" path + active state, ModeChooserModal, Stepper (6 navigations), AICopilotBar (2), CreateResume (view_form + personal_details + `isResumeBuilderPath`), Vault "Load into Editor →", QuickCraft "Proceed to Editor", and the Karman-o-Meter "Edit Manually in Builder" / auto-draft handoffs (3).
+
+	• **Task 4 — mandatory POR dates + `<input type="date">` value sync:** new `utils/dateUtils.js` (`ISO_DATE_PATTERN`, `toIsoDateInput`, `normalizeEntryDates`) — the byte-identical JS twin of the backend `_normalize_date` ("2024-09" → "2024-09-01", "Sep 2024" → "2024-09-01", "2023" → "2023-01-01", invalid → "", "Present" survives). Every hydration path now normalizes: `aiDraftUtils.startDateFor/endDateFor` (AI drafts, saved resumes, QuickCraft + Karman handoffs) and the VaultPage draft conversions. The POR step enforces the strict contract inline — both DateEntry fields validate strict YYYY-MM-DD (endDate exempt only while isCurrent/"Present"), unchecking "Current" immediately fires the mandatory-field error via `methods.trigger`, and `completeFormValidation` blocks finalization on blank OR malformed POR dates. PagePreview keeps formatting ISO values nicely ("Sep 2024") — inputs and preview can no longer desync.
+	• **Task 5 — /vault save-path validation + loader audit:** `validateVaultDraft` gates Save Vault — strict single-address email regex on `email` + `organisationalEmail`, and mandatory strict-ISO POR startDate/endDate on every CONTENT-CARRYING entry (ghost cards never block — the completion model's ghost rule); violations render inline rose field errors (new `FieldControl` `error` prop), auto-open the responsible sections, toast and BLOCK the save (mirroring the backend PUT 422), with per-field error clearing on edit. `vaultAnshumanLoader.js` (`window.addAnshumanData()`): the comma-separated email pair was SPLIT — primary `alfahunt61@gmail.com` rides `email`, `ap23chb0b05@student.nitw.ac.in` the new `organisationalEmail` (each now regex-clean); every Education/Experience/Project/POR date is strict ISO (year/month facts use the house -01 convention; the two missing school START years are inferred from the completion years; the CV-silent project timelines carry documented deterministic demo-seed dates) so the whole profile loads with ZERO live-form validation errors — including the 43-char `currOrg` that the old 40-char cap rejected. `vaultDummySeed.js` (`window.stressDataTest()`): populated `organisationalEmail` (14/14 personal keys); all its dates were already strict ISO.
+	• **Verification:** `npm run build` exit 0 · `npx eslint` on ALL 19 modified/created source files exit 0 (3 pre-existing exhaustive-deps warnings untouched) · backend `pipeline/test.py` Steps 1–24 exit 0 in vyapardock_env (new Step 24 asserts the 60-char cap, organisationalEmail, the POR date contract + /edit_resume route; see the backend CHANGELOG).
 
 [2026-12-09] - Frontend: Unify Karman-o-meter Input & Results UI, Update Gauge Copy & Refine Micro-Animations
 

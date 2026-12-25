@@ -4,8 +4,9 @@ import { useNavigate } from 'react-router'
 // KarmanResultsPage Enhancement Mode Selector (dark glassmorphic modal,
 // animate-backdrop-fade backdrop + animate-scale-in panel, ✕ close +
 // backdrop-click dismissal): QuickCraft (visual) vs Manual Builder
-// (step-by-step). The Manual option navigates to the bare /create_resume
-// route, whose index redirect lands on /create_resume/personal_details —
+// (step-by-step). The Manual option navigates to the bare /edit_resume
+// route (Phase 1 rename — the legacy /create_resume redirects here), whose
+// index redirect lands on /edit_resume/personal_details —
 // FINAL v2.1: no startup dialog; the builder hydrates blank (saved resumes
 // load from Master Vault → Resume Storage).
 
@@ -67,7 +68,7 @@ const ModeChooserModal = ({ open, onClose }) => {
           {/* Option B — Manual Builder */}
           <button
             type='button'
-            onClick={() => go('/create_resume')}
+            onClick={() => go('/edit_resume')}
             className='flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-white/5 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/10 active:scale-[0.99]'
           >
             <span className='font-[Poppins] text-base font-bold text-white'>Manual Builder</span>
