@@ -7,16 +7,22 @@
 //   • "Add these skills to boost your match" — actionable canonical missing
 //     pills; clicking one test-adds it to the active search pills (the
 //     projected match boost lands on the next cached re-score).
-// CTAs: Save to Vault JD Storage · Tailor Resume in QuickCraft (saves the JD
-// when needed, then navigates with the established { jd } router state for
-// Garud Auto-Pick) · Open in Karman-o-Meter ({ jd } handoff) · Apply Externally.
+// CTAs (Phase 5 — three distinct saves + handoffs + tracked Apply Now):
+// 💾 Save Job (savedJobs) · 📋 Save JD (JD Storage) · 💾💾 Save Both (atomic
+// save-both) · Tailor Resume in QuickCraft (saves the JD when needed, then
+// navigates with the established { jd } router state for Garud Auto-Pick) ·
+// Open in Karman-o-Meter ({ jd } handoff) · Apply Now (shared ApplyNowAnchor:
+// target=_blank rel="noopener noreferrer" + the application-tracking toast).
 // ---------------------------------------------------------------------------
+import { ApplyNowAnchor } from '../common/ApplyNowAnchor'
 import { composeJdText } from './sandhaanApi'
 
 const JobDetailDrawer = ({
   job,
   saved,
-  onSave,
+  onSaveJob,
+  onSaveJd,
+  onSaveBoth,
   onClose,
   onAddMissingSkill,
   onTailorInQuickCraft,
@@ -145,11 +151,11 @@ const JobDetailDrawer = ({
           )}
         </div>
 
-        {/* Drawer CTAs */}
+        {/* Drawer CTAs — Phase 5 (Task 2): three distinct saves + handoffs + tracked Apply Now */}
         <footer className='grid grid-cols-1 gap-2 border-t border-white/10 px-6 py-4 sm:grid-cols-2'>
           <button
             type='button'
-            onClick={() => onSave(job)}
+            onClick={() => onSaveJob(job)}
             disabled={saved}
             aria-disabled={saved}
             className={`rounded-xl px-4 py-2.5 text-xs transition-all ${
@@ -157,8 +163,25 @@ const JobDetailDrawer = ({
                 ? 'cursor-default border border-emerald-400/30 bg-emerald-500/10 text-emerald-300/80'
                 : 'border border-teal-400/40 bg-teal-500/15 text-teal-200 hover:bg-teal-500/25'
             }`}
+            title={saved ? 'Already in Vault Saved Jobs' : 'Save this job listing to Vault Saved Jobs'}
           >
-            {saved ? 'Saved to Vault ✓' : 'Save to Vault JD Storage'}
+            {saved ? 'Saved to Vault ✓' : '💾 Save Job'}
+          </button>
+          <button
+            type='button'
+            onClick={() => onSaveJd(job)}
+            className='rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-4 py-2.5 text-xs text-indigo-200 hover:bg-indigo-500/25'
+            title='Save the JD text to Vault JD Storage (QuickCraft auto-select source)'
+          >
+            📋 Save JD
+          </button>
+          <button
+            type='button'
+            onClick={() => onSaveBoth(job)}
+            className='rounded-xl border border-purple-400/40 bg-purple-500/15 px-4 py-2.5 text-xs text-purple-200 hover:bg-purple-500/25'
+            title='Atomically save the job to Saved Jobs AND the JD to JD Storage'
+          >
+            💾💾 Save Both
           </button>
           <button
             type='button'
@@ -175,14 +198,12 @@ const JobDetailDrawer = ({
             Open in Karman-o-Meter
           </button>
           {applyUrl ? (
-            <a
-              href={applyUrl}
-              target='_blank'
-              rel='noopener noreferrer'
+            <ApplyNowAnchor
+              job={job}
               className='rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-center text-xs text-emerald-200 hover:bg-emerald-500/25'
             >
-              Apply Externally ↗
-            </a>
+              Apply Now ↗
+            </ApplyNowAnchor>
           ) : (
             <span className='rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-center text-xs text-white/35'>
               No external apply link

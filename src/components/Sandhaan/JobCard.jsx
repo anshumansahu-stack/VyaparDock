@@ -1,13 +1,17 @@
 // ---------------------------------------------------------------------------
-// Phase 3B — Sandhaan job card (right feed).
+// Phase 3B / Phase 5 — Sandhaan job card (right feed).
 //
 // Role title, company, location + work mode, salary, posted age and a
 // color-coded Karman Skill Match % badge (green 80%+ · yellow 50-79% ·
 // neutral <50%), matched-skill pills + a missing-count indicator, and the
-// three card actions: View Details (drawer), Save (POST /api/sandhaan/save-jd,
-// disables after success) and Apply Now (external, target=_blank rel=noreferrer
-// — hidden when the provider exposes no applyUrl).
+// card actions: View Details (drawer), the THREE distinct Phase 5 saves —
+// 💾 Save Job (savedJobs bucket; disables after success), 📋 Save JD (JD
+// Storage bucket) and 💾💾 Save Both (atomic POST /api/sandhaan/save-both) —
+// plus Apply Now (shared ApplyNowAnchor: target=_blank rel="noopener
+// noreferrer" + the "Did you complete your application…?" tracking toast).
 // ---------------------------------------------------------------------------
+import { ApplyNowAnchor } from '../common/ApplyNowAnchor'
+
 const MATCHED_PILL_LIMIT = 4
 
 // Color-coded match badge: green 80%+, yellow 50-79%, neutral <50%.
@@ -26,10 +30,9 @@ const postedAgeLabel = (job) => {
   return `${Math.floor(days / 30)}mo ago`
 }
 
-const JobCard = ({ job, saved, onSave, onExpand }) => {
+const JobCard = ({ job, saved, onSaveJob, onSaveJd, onSaveBoth, onExpand }) => {
   const matched = Array.isArray(job.matchedSkills) ? job.matchedSkills : []
   const missingCount = Array.isArray(job.missingSkills) ? job.missingSkills.length : 0
-  const applyUrl = String(job.applyUrl || '').trim()
 
   return (
     <div className='rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur transition-all hover:border-emerald-400/30 hover:bg-white/[0.07]'>
@@ -93,9 +96,10 @@ const JobCard = ({ job, saved, onSave, onExpand }) => {
         >
           View Details
         </button>
+        {/* Phase 5 (Task 2) — three DISTINCT save actions. */}
         <button
           type='button'
-          onClick={() => onSave(job)}
+          onClick={() => onSaveJob(job)}
           disabled={saved}
           aria-disabled={saved}
           className={`rounded-xl px-4 py-2 text-xs transition-all ${
@@ -103,20 +107,30 @@ const JobCard = ({ job, saved, onSave, onExpand }) => {
               ? 'cursor-default border border-emerald-400/30 bg-emerald-500/10 text-emerald-300/80'
               : 'border border-teal-400/40 bg-teal-500/15 text-teal-200 hover:bg-teal-500/25'
           }`}
-          title={saved ? 'Already in Vault JD Storage' : 'Save to Vault JD Storage'}
+          title={saved ? 'Already in Vault Saved Jobs' : 'Save this job listing to Vault Saved Jobs'}
         >
-          {saved ? 'Saved ✓' : 'Save'}
+          {saved ? 'Saved ✓' : '💾 Save Job'}
         </button>
-        {applyUrl && (
-          <a
-            href={applyUrl}
-            target='_blank'
-            rel='noopener noreferrer'
-            className='rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs text-emerald-200 hover:bg-emerald-500/25'
-          >
-            Apply Now ↗
-          </a>
-        )}
+        <button
+          type='button'
+          onClick={() => onSaveJd(job)}
+          className='rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-4 py-2 text-xs text-indigo-200 transition-all hover:bg-indigo-500/25'
+          title='Save the JD text to Vault JD Storage (QuickCraft auto-select source)'
+        >
+          📋 Save JD
+        </button>
+        <button
+          type='button'
+          onClick={() => onSaveBoth(job)}
+          className='rounded-xl border border-purple-400/40 bg-purple-500/15 px-4 py-2 text-xs text-purple-200 transition-all hover:bg-purple-500/25'
+          title='Atomically save the job to Saved Jobs AND the JD to JD Storage'
+        >
+          💾💾 Save Both
+        </button>
+        <ApplyNowAnchor
+          job={job}
+          className='rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs text-emerald-200 hover:bg-emerald-500/25'
+        />
       </div>
     </div>
   )

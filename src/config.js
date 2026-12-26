@@ -49,6 +49,10 @@ export const VAULT_JOB_ENDPOINT = (jobId) =>
   `${apiBaseUrl}/api/vault/jobs/${encodeURIComponent(jobId)}`;
 export const VAULT_CLEAR_ENDPOINT = (bucket) =>
   `${apiBaseUrl}/api/vault/${encodeURIComponent(bucket)}`;
+// Phase 5 - the application-status pipeline (PATCH .../status): 'Saved' →
+// 'Applied' (stamps appliedAt) → 'Interviewing' → 'Rejected / Closed'.
+export const VAULT_JOB_STATUS_ENDPOINT = (jobId) =>
+  `${apiBaseUrl}/api/vault/jobs/${encodeURIComponent(jobId)}/status`;
 
 // Phase 3B - Sandhaan (VyaparSearch) job-search workspace endpoints.
 // Profile skills / save-jd ride the session cookie (credentials: 'include');
@@ -56,6 +60,9 @@ export const VAULT_CLEAR_ENDPOINT = (bucket) =>
 export const SANDHAAN_PROFILE_SKILLS_ENDPOINT = `${apiBaseUrl}/api/sandhaan/profile-skills`;
 export const SANDHAAN_SEARCH_ENDPOINT = `${apiBaseUrl}/api/sandhaan/search`;
 export const SANDHAAN_SAVE_JD_ENDPOINT = `${apiBaseUrl}/api/sandhaan/save-jd`;
+// Phase 5 - atomic "Save Both": the job card into Saved Jobs AND the
+// composed JD text into JD Storage in ONE request (single surgical $set).
+export const SANDHAAN_SAVE_BOTH_ENDPOINT = `${apiBaseUrl}/api/sandhaan/save-both`;
 export const SKILLS_LIBRARY_ENDPOINT = `${apiBaseUrl}/api/skills/library`;
 export const SKILLS_NORMALIZE_ENDPOINT = `${apiBaseUrl}/api/skills/normalize`;
 

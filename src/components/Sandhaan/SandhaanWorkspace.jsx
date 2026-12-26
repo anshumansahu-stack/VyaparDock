@@ -21,7 +21,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'react-toastify'
 import { capitalizeTag, sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
-import { fetchProfileSkills, jobSaveKey, saveJobToVault, searchJobs } from './sandhaanApi'
+import {
+  fetchProfileSkills,
+  jobSaveKey,
+  saveBothToVault,
+  saveJdToVault,
+  saveJobToVault,
+  searchJobs,
+} from './sandhaanApi'
 import JobCard from './JobCard'
 import JobDetailDrawer from './JobDetailDrawer'
 import JobFilters from './JobFilters'
@@ -278,6 +285,10 @@ const SandhaanWorkspace = () => {
     toast.info(`${tags.join(', ')} test-added to your active pills — re-matching...`)
   }
 
+  // Phase 5 (Task 2) — the THREE distinct save actions shared by the job
+  // card and the detail drawer. `savedKeys` tracks "this listing is in Vault
+  // Saved Jobs" (set by Save Job / Save Both — NOT by Save JD, which feeds
+  // the separate JD Storage bucket).
   const handleSaveJob = async (job) => {
     const key = jobSaveKey(job)
     if (savedKeys.includes(key)) return
@@ -292,22 +303,44 @@ const SandhaanWorkspace = () => {
     }
   }
 
+  // "Save JD" — the composed JD text into JD Storage (the QuickCraft Garud
+  // auto-select source); the listing itself is NOT marked as a saved job.
+  const handleSaveJd = async (job) => {
+    try {
+      await saveJdToVault(job)
+      toast.success('JD saved to Vault — JD Storage 💼')
+    } catch (error) {
+      toast.error(error.message || 'Could not save this JD to your Vault.')
+    }
+  }
+
+  // "Save Both" — ONE atomic request: the job into Saved Jobs AND the JD
+  // text into JD Storage (POST /api/sandhaan/save-both).
+  const handleSaveBoth = async (job) => {
+    const key = jobSaveKey(job)
+    try {
+      await saveBothToVault(job)
+      if (!savedKeys.includes(key)) setSavedKeys((prev) => [...prev, key])
+      toast.success('Job + JD saved to your Vault ✓')
+    } catch (error) {
+      toast.error(error.message || 'Could not save this job to your Vault.')
+    }
+  }
+
   const handleOpenInKarman = (jdText) => {
     setExpandedJob(null)
     navigate('/karman_o_meter', { state: { jd: jdText } })
   }
 
-  // QuickCraft handoff: pre-save the JD when needed, then navigate with the
+  // QuickCraft handoff: pre-save the JD into JD Storage when needed (the
+  // Garud auto-select modal reads savedJDs — Phase 5 fix: the pre-save used
+  // to land the listing in Saved Jobs instead), then navigate with the
   // established { jd } router state (QuickCraftWorkspace → Garud Auto-Pick).
   const handleTailorInQuickCraft = async (job, jdText) => {
-    const key = jobSaveKey(job)
-    if (!savedKeys.includes(key)) {
-      try {
-        await saveJobToVault(job)
-        setSavedKeys((prev) => [...prev, key])
-      } catch {
-        toast.warning('Could not pre-save this JD — opening QuickCraft anyway.')
-      }
+    try {
+      await saveJdToVault(job)
+    } catch {
+      toast.warning('Could not pre-save this JD — opening QuickCraft anyway.')
     }
     setExpandedJob(null)
     navigate('/quick_craft', { state: { jd: jdText } })
@@ -556,7 +589,9 @@ const SandhaanWorkspace = () => {
                     key={job.id || `${job.company}-${job.title}`}
                     job={job}
                     saved={savedKeys.includes(jobSaveKey(job))}
-                    onSave={handleSaveJob}
+                    onSaveJob={handleSaveJob}
+                    onSaveJd={handleSaveJd}
+                    onSaveBoth={handleSaveBoth}
                     onExpand={setExpandedJob}
                   />
                 ))}
@@ -598,7 +633,9 @@ const SandhaanWorkspace = () => {
         <JobDetailDrawer
           job={expandedJob}
           saved={savedKeys.includes(jobSaveKey(expandedJob))}
-          onSave={handleSaveJob}
+          onSaveJob={handleSaveJob}
+          onSaveJd={handleSaveJd}
+          onSaveBoth={handleSaveBoth}
           onClose={() => setExpandedJob(null)}
           onAddMissingSkill={handleAddMissingSkill}
           onTailorInQuickCraft={handleTailorInQuickCraft}

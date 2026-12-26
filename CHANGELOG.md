@@ -1,3 +1,24 @@
+[2026-12-25] - Frontend: Phase 5 — Saved Jobs Application Tracking: 3 Distinct Save Actions, Apply Now Tracking Toast, 4-Stage Status Pipeline & Saved Jobs Tab Upgrade
+
+• Files Deleted:
+	• None
+• Files Created:
+	• src/components/common/ApplyNowAnchor.jsx
+• Files Modified:
+	• src/config.js
+	• src/components/Sandhaan/sandhaanApi.js
+	• src/components/Sandhaan/SandhaanWorkspace.jsx
+	• src/components/Sandhaan/JobCard.jsx
+	• src/components/Sandhaan/JobDetailDrawer.jsx
+	• src/components/Vault/SavedJobsTab.jsx
+	• src/components/Vault/VaultPage.jsx
+	• CHANGELOG.md
+• Changes Made:
+	• **Task 2 — three distinct save actions + external Apply Now flow:** every Sandhaan job card AND the detail drawer now offer 💾 **Save Job** (POST /api/vault/jobs — the listing into Saved Jobs; disables after success), 📋 **Save JD** (the legacy save-jd — composed JD text into JD Storage, the QuickCraft auto-select source) and 💾💾 **Save Both** (ONE atomic POST /api/sandhaan/save-both — job + JD in a single request). **Apply Now** (shared `ApplyNowAnchor`: the literal `target="_blank" rel="noopener noreferrer"` contract) fires a non-intrusive toast — "Did you complete your application for [Role] at [Company]? **[Mark Applied]**" — whose confirm auto-saves/updates the listing in Saved Jobs with status "Applied" + appliedAt (`markJobApplied`; per-job toastId so repeat clicks never spam). Phase 5 regression fix: the drawer's QuickCraft pre-save now lands the JD in JD Storage (what the Garud auto-select modal actually reads) instead of Saved Jobs.
+	• **Task 3 — /vault Saved Jobs tab upgrade:** the 5th tab (📌 Saved Jobs) now renders the full Phase 5 contract — match-score badge (green 80%+ / amber 50-79% / neutral), company/location/salary chips, saved timestamp, an **interactive 4-stage status selector pill** (Saved → Applied → Interviewing → Rejected / Closed — PATCH /api/vault/jobs/{jobId}/status via `changeJobStatus`; the backend stamps appliedAt on the first Applied marking, later stages preserve it; the applied timestamp shows beside the selector), a direct **Apply Now** button (the same tracking toast), 🎯 **Audit in Karman-o-Meter** / ⚡ **Tailor in QuickCraft** shortcuts (composed JD text via the established { jd } router state), the single-item "Delete Job?" Swal, the orange 🧹 Clear Storage button and the storage capacity bar (X / maxStorageLimit slots used).
+	• **API layer:** `sandhaanApi.js` grew the shared `jobSaveBody` mapper (jobId = provider-native id, salary ← salaryDisplay, matchScore, matched/missingSkills) + `saveJdToVault` / `saveBothToVault` / `markJobApplied` / `updateJobStatus`; `config.js` added `SANDHAAN_SAVE_BOTH_ENDPOINT` + `VAULT_JOB_STATUS_ENDPOINT(jobId)`.
+	• **Verification:** `npm run build` exit 0 · `npx eslint` on ALL 8 modified/created source files exit 0 (zero warnings) · backend `pipeline/test.py` Steps 1–27 exit 0 in vyapardock_env (new Step 27 covers the Phase 5 job contract, save-both, the status pipeline, atomic + legacy-id deletes, maxStorageLimit enforcement and the bulk clear — see the backend CHANGELOG).
+
 [2026-12-25] - Frontend: Phase 4 — /karman_o_meter Results Polish: 4-Row Scroll Caps, 3-Tier Coverage Grading, Low-Coverage Hint & Score-Explainer Popover
 
 • Files Deleted:

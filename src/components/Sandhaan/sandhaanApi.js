@@ -10,7 +10,10 @@
 import {
   SANDHAAN_PROFILE_SKILLS_ENDPOINT,
   SANDHAAN_SEARCH_ENDPOINT,
+  SANDHAAN_SAVE_JD_ENDPOINT,
+  SANDHAAN_SAVE_BOTH_ENDPOINT,
   VAULT_JOBS_ENDPOINT,
+  VAULT_JOB_STATUS_ENDPOINT,
   SKILLS_LIBRARY_ENDPOINT,
   SKILLS_NORMALIZE_ENDPOINT,
 } from '../../config'
@@ -57,28 +60,81 @@ export const searchJobs = async (payload) => {
   return response.json()
 }
 
-// Phase 3 — POST /api/vault/jobs: one-click job card into the dedicated
-// Saved Jobs bucket (per-user maxStorageLimit cap, 409 when full — never a
-// silent FIFO eviction; apply-URL/text dedupe bumps the existing entry).
-// The legacy /api/sandhaan/save-jd (savedJDs) endpoint stays live for
-// backward compatibility but the workspace now saves JOBS as jobs.
-export const saveJobToVault = async (job) => {
-  const response = await fetch(VAULT_JOBS_ENDPOINT, {
+// Phase 5 — the shared SandhaanJobCard → SaveJobRequest mapper (the backend
+// composes the deterministic JD text server-side; salary accepts the card's
+// salaryDisplay or a saved job's salary; jobId is the provider-native
+// listing id — the dedupe key for re-saves).
+const jobSaveBody = (job) => ({
+  jobId: String(job?.jobId || job?.id || ''),
+  title: String(job?.title || ''),
+  company: String(job?.company || ''),
+  location: String(job?.location || ''),
+  applyUrl: String(job?.applyUrl || ''),
+  source: String(job?.source || ''),
+  salary: String(job?.salary || job?.salaryDisplay || ''),
+  description: String(job?.description || ''),
+  matchScore: Number(job?.matchScore || 0),
+  matchedSkills: Array.isArray(job?.matchedSkills) ? job.matchedSkills : [],
+  missingSkills: Array.isArray(job?.missingSkills) ? job.missingSkills : [],
+})
+
+const postJson = async (url, body, fallback) => {
+  const response = await fetch(url, {
     method: 'POST',
     headers: JSON_HEADERS,
     credentials: 'include',
-    body: JSON.stringify({
-      title: job?.title || '',
-      company: job?.company || '',
-      location: job?.location || '',
-      applyUrl: job?.applyUrl || '',
-      source: job?.source || '',
-      description: job?.description || '',
-      salaryDisplay: job?.salaryDisplay || '',
-    }),
+    body: JSON.stringify(body),
   })
   if (!response.ok) {
-    throw new Error(await readDetail(response, 'Could not save this job to your Vault.'))
+    throw new Error(await readDetail(response, fallback))
+  }
+  return response.json()
+}
+
+// Phase 5 — "Save Job": POST /api/vault/jobs into the dedicated Saved Jobs
+// bucket (Phase 5 contract — jobId/matchScore/matched+missingSkills/status;
+// per-user maxStorageLimit cap, 409 when full — never a silent FIFO
+// eviction; jobId/applyUrl/text dedupe bumps the existing entry and never
+// downgrades a tracked application status).
+export const saveJobToVault = (job) =>
+  postJson(VAULT_JOBS_ENDPOINT, jobSaveBody(job), 'Could not save this job to your Vault.')
+
+// Phase 5 — "Save JD": the legacy /api/sandhaan/save-jd (composed JD text
+// into the savedJDs bucket — the QuickCraft Garud auto-select source).
+export const saveJdToVault = (job) =>
+  postJson(SANDHAAN_SAVE_JD_ENDPOINT, { job }, 'Could not save this JD to your Vault.')
+
+// Phase 5 — "Save Both": POST /api/sandhaan/save-both writes the job into
+// Saved Jobs AND the composed JD text into JD Storage in ONE atomic request.
+export const saveBothToVault = (job) =>
+  postJson(
+    SANDHAAN_SAVE_BOTH_ENDPOINT,
+    jobSaveBody(job),
+    'Could not save this job to your Vault.'
+  )
+
+// Phase 5 — the Apply Now tracking flow: auto-save (or update) the listing
+// with status "Applied" (the backend stamps appliedAt on the first Applied
+// marking; a dedupe match refreshes content without downgrading status).
+export const markJobApplied = (job) =>
+  postJson(
+    VAULT_JOBS_ENDPOINT,
+    { ...jobSaveBody(job), status: 'Applied' },
+    'Could not mark this job as applied.'
+  )
+
+// Phase 5 — the Saved Jobs 4-stage status selector: PATCH
+// /api/vault/jobs/{jobId}/status ('Saved' | 'Applied' | 'Interviewing' |
+// 'Rejected / Closed').
+export const updateJobStatus = async (jobId, status) => {
+  const response = await fetch(VAULT_JOB_STATUS_ENDPOINT(jobId), {
+    method: 'PATCH',
+    headers: JSON_HEADERS,
+    credentials: 'include',
+    body: JSON.stringify({ status }),
+  })
+  if (!response.ok) {
+    throw new Error(await readDetail(response, 'Could not update the job status.'))
   }
   return response.json()
 }

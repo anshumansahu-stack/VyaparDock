@@ -44,6 +44,9 @@ import ResumeStorageTab from './ResumeStorageTab'
 // Phase 3 (Tasks 1/4) — the dedicated Saved Jobs surface (Sandhaan one-click
 // job saves → savedJobs bucket; capacity bar + orange Clear Storage).
 import SavedJobsTab from './SavedJobsTab'
+// Phase 5 (Task 3) — the Saved Jobs 4-stage status selector PATCHes
+// /api/vault/jobs/{jobId}/status through the shared Sandhaan API helper.
+import { updateJobStatus } from '../Sandhaan/sandhaanApi'
 import VaultEnhanceButton from './VaultEnhanceButton'
 import OneLineDescriptionBox from '../common/OneLineDescriptionBox'
 // Phase 2 (Task 2/3) — the unified floating Garud button + notification
@@ -468,6 +471,8 @@ const VaultPage = () => {
   const [deletingId, setDeletingId] = useState(null)
   // Phase 3 (Task 1) — bulk "Clear Storage" in flight (bucket slug or null).
   const [clearingId, setClearingId] = useState(null)
+  // Phase 5 (Task 3) — saved-job status PATCH in flight (jobId or null).
+  const [jobStatusId, setJobStatusId] = useState(null)
 
   // FINAL v2.1 — fresh GET /api/vault on the first authenticated render: the
   // Resume Storage badge always reflects SERVER truth (artifact saves from the
@@ -694,6 +699,31 @@ const VaultPage = () => {
       toast.error(error?.message || 'Could not delete that saved job.')
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  // Phase 5 (Task 3) — the interactive 4-stage application status selector:
+  // PATCH /api/vault/jobs/{jobId}/status ('Saved' → 'Applied' →
+  // 'Interviewing' → 'Rejected / Closed'). The backend stamps appliedAt on
+  // the FIRST Applied marking and later stages preserve it; the response
+  // refreshes the whole bucket so every card re-renders in sync.
+  const changeJobStatus = async (job, status) => {
+    const jobId = String(job?.jobId || '')
+    if (!jobId || jobStatusId) return
+    if (job?.status === status) return
+    setJobStatusId(jobId)
+    try {
+      const data = await updateJobStatus(jobId, status)
+      setArtifacts((prev) => ({
+        ...prev,
+        savedJobs: Array.isArray(data?.savedJobs) ? data.savedJobs : prev.savedJobs,
+      }))
+      const title = String(job?.title || '').trim() || 'Job'
+      toast.success(`Updated "${title}" → ${status}`)
+    } catch (error) {
+      toast.error(error?.message || 'Could not update the job status.')
+    } finally {
+      setJobStatusId(null)
     }
   }
 
@@ -1296,8 +1326,10 @@ const VaultPage = () => {
             limit={storageLimit}
             onDelete={deleteSavedJob}
             onClear={() => clearStorage('jobs')}
+            onStatusChange={changeJobStatus}
             deletingId={deletingId}
             clearingId={clearingId}
+            statusUpdatingId={jobStatusId}
           />
         )}
       </div>
