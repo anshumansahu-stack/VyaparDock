@@ -26,6 +26,9 @@ import {
 import ActiveResumeBadge from '../Vault/ActiveResumeBadge'
 import {
   clearActiveResume,
+  getActiveResume,
+  getResumeSavedSnapshotKey,
+  markResumeSaved,
   setActiveResume,
   useActiveResume,
 } from '../Vault/activeResumeStore'
@@ -39,7 +42,10 @@ import { ApplyToSavedJobDropdown } from '../common/ApplyToSavedJobDropdown'
 import { deriveSectionOrder } from '../QuickCraftWorkspace/canvasModel'
 import { API_BASE_URL } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
-import { useSaveResumeToVault } from '../Vault/useSaveResumeToVault'
+// Phase 6C (Task 1) — `stableKey` (exported) hashes the live form with the
+// EXACT function the save hook used when the unit was persisted, so the
+// "Unsaved Changes" blocker can tell a saved file from a genuinely edited one.
+import { stableKey, useSaveResumeToVault } from '../Vault/useSaveResumeToVault'
 import { useGarudRequestsActive } from '../../utils/garudRequests'
 import { allowClick } from '../../utils/clickGuard'
 import { serializeResumeToText } from './utils/serializeResume'
@@ -273,6 +279,14 @@ const CreateResume = () => {
           : 'QuickCraft resume loaded into the editor'
       )
     }
+    // Phase 6C (Task 1) — MS Word–STYLE clean state: a loaded saved unit
+    // persists EXACTLY this draft, so the session starts CLEAN — leaving
+    // /view_resume (or any route) without editing never pops the stray
+    // "Unsaved Changes" modal. Any subsequent keystroke diverges the live
+    // form from this snapshot and re-arms the guard for genuine edits.
+    markResumeSaved(
+      stableKey({ data: draft, template: payloadTemplate || selectedTemplate || 'classic' })
+    )
     return draft
   }
 
@@ -613,6 +627,22 @@ const CreateResume = () => {
       if (isResumeBuilderPath(currentLocation.pathname) && isResumeBuilderPath(nextLocation.pathname)) {
         return false;
       }
+      // Phase 6C (Task 1) — MS Word–STYLE stray-modal fix: when the open file
+      // is ALREADY SAVED and the live form still byte-matches the persisted
+      // Vault snapshot (the key useSaveResumeToVault stamped on the last
+      // successful save / load), there are NO genuine unsaved edits — the
+      // "Unsaved Changes" SwAl is suppressed and the navigation proceeds
+      // (e.g. /view_resume → /karman_o_meter on a clean saved resume). Any
+      // real keystroke diverges the snapshot and re-arms the guard.
+      const savedKey = getResumeSavedSnapshotKey();
+      if (savedKey) {
+        const liveValues = methods.getValues() || {};
+        if (
+          stableKey({ data: liveValues, template: selectedTemplate || 'classic' }) === savedKey
+        ) {
+          return false;
+        }
+      }
       return true;
     }
   );
@@ -648,20 +678,28 @@ const CreateResume = () => {
         cancelButtonText: 'Stay',
       }).then(async (result) => {
         if (result.isConfirmed) {
-          // Purification — Save snapshots the live resume DIRECTLY into the
-          // user's Master Vault with ATOMIC FILE semantics (shared
-          // useSaveResumeToVault pipeline): with an open resumeId the unit is
-          // overwritten IN PLACE (PUT, "Saved [title]"); with no open file an
-          // auto-named unit is created (POST) — refreshVault + toast follow.
+          // Phase 6C (Task 1) — MS Word–STYLE Save semantics inside the
+          // "Unsaved Changes" SwAl:
+          //   • EXISTING saved resume (resumeId session open) → the unit is
+          //     overwritten IN PLACE (PUT /api/vault/resumes/{resumeId}) on
+          //     click with NO filename prompt, and the session is marked
+          //     clean (the hook stamps the saved snapshot);
+          //   • NEW / unsaved resume (no resumeId) → Save-As behaviour: a
+          //     unique filename is prompted, a new atomic unit is created
+          //     (POST), its resumeId + title bind to the active session and
+          //     it is marked clean.
           // Success → the blocked navigation proceeds cleanly. Not signed in /
-          // save failed → STAY put (the hook's toast explains why).
+          // save failed / cancelled prompt → STAY put (the hook's toast
+          // explains why).
           const blockerValues = methods.getValues() || {}
+          const hasOpenFile = Boolean(getActiveResume()?.resumeId)
           const { saved } = await saveResume({
             resumeData: blockerValues,
             template: selectedTemplate,
             profileImage: typeof blockerValues.imageUrl === 'string' ? blockerValues.imageUrl : '',
             sectionOrder: deriveSectionOrder(blockerValues),
-            skipLabelPrompt: true,
+            mode: hasOpenFile ? 'save' : 'save-as',
+            skipLabelPrompt: hasOpenFile,
           })
           if (saved) {
             blocker.proceed()

@@ -51,6 +51,46 @@ const tierFor = (score) => {
   return { label: 'Needs Optimization', cls: 'border-rose-400/40 bg-rose-500/15 text-rose-200' }
 }
 
+// Phase 6C (Task 3) — the 4-QUADRANT score interpretation matrix. The
+// High/Low split rides the SAME 66.7 boundary as the gauge's green grade,
+// so the highlighted quadrant can never disagree with the arc/tier pill.
+// Each quadrant carries an explicit Impression verdict (High | Medium |
+// Low) + the one-line action the user should take.
+const QUADRANT_HIGH = 66.7
+const QUADRANTS = [
+  {
+    id: 'hh',
+    title: 'High Cosine · High Coverage',
+    impression: 'High',
+    impressionCls: 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200',
+    body: 'Strong overall fit and ATS keyword match — ready to apply.',
+  },
+  {
+    id: 'hl',
+    title: 'High Cosine · Low Coverage',
+    impression: 'Medium',
+    impressionCls: 'border-amber-400/50 bg-amber-500/20 text-amber-200',
+    body: 'Right domain/story, but missing exact JD keywords — weave missing skills/terms into existing bullets.',
+  },
+  {
+    id: 'lh',
+    title: 'Low Cosine · High Coverage',
+    impression: 'Medium',
+    impressionCls: 'border-amber-400/50 bg-amber-500/20 text-amber-200',
+    body: 'Keywords are present, but overall framing/impact doesn\u2019t align — tailor summary and bullet phrasing toward the role.',
+  },
+  {
+    id: 'll',
+    title: 'Low Cosine · Low Coverage',
+    impression: 'Low',
+    impressionCls: 'border-rose-400/50 bg-rose-500/20 text-rose-200',
+    body: 'Significant role mismatch — add JD-aligned projects or pick a closer role track.',
+  },
+]
+
+const quadrantIdFor = (cosine, coverage) =>
+  `${cosine > QUADRANT_HIGH ? 'h' : 'l'}${coverage > QUADRANT_HIGH ? 'h' : 'l'}`
+
 const ScoreGauge = ({ scores }) => {
   const cosine = clampScore(scores?.cosine)
   const coverage = clampScore(scores?.coverage)
@@ -85,6 +125,8 @@ const ScoreGauge = ({ scores }) => {
   // Phase 4 (Task 2) — the gauge arc rides the 3-tier red/yellow/green grade.
   const strokeColor = gradeFor(activeScore)
   const tier = tierFor(activeScore)
+  // Phase 6C (Task 3) — the user's ACTIVE quadrant in the (i) popover matrix.
+  const activeQuadrant = quadrantIdFor(cosine, coverage)
   // Phase 4 (Task 3) — the (i) explainer popover state + dismissal wiring.
   const [infoOpen, setInfoOpen] = useState(false)
   const infoWrapRef = useRef(null)
@@ -146,7 +188,7 @@ const ScoreGauge = ({ scores }) => {
         {infoOpen && (
           <div
             role='note'
-            className='animate-share-menu absolute right-0 top-full z-30 mt-2 w-80 rounded-2xl border border-white/10 bg-[#152331]/95 p-4 text-left shadow-xl backdrop-blur-md'
+            className='animate-share-menu absolute right-0 top-full z-30 mt-2 max-h-[280px] w-80 overflow-y-auto no-scrollbar rounded-2xl border border-white/10 bg-[#152331]/95 p-4 text-left shadow-xl backdrop-blur-md'
           >
             <p className='text-[11px] font-semibold uppercase tracking-widest text-white/40'>
               Reading your scores
@@ -160,6 +202,48 @@ const ScoreGauge = ({ scores }) => {
                 <span className='font-bold text-emerald-200'>JD Coverage</span> — the exact ATS
                 keyword &amp; skill hit-rate (matched ÷ total JD keywords).
               </p>
+            </div>
+
+            {/* Phase 6C (Task 3) — 4-quadrant interpretation matrix with
+                explicit Impression verdicts; the user's ACTIVE quadrant
+                (computed from the live cosine/coverage pair) is highlighted. */}
+            <p className='mt-3.5 text-[11px] font-semibold uppercase tracking-widest text-white/40'>
+              Score quadrants
+            </p>
+            <div className='mt-2 flex flex-col gap-2'>
+              {QUADRANTS.map((quadrant) => {
+                const active = quadrant.id === activeQuadrant
+                return (
+                  <div
+                    key={quadrant.id}
+                    className={`rounded-xl border px-3 py-2 transition-all duration-200 ${
+                      active
+                        ? 'border-indigo-300/60 bg-indigo-500/15 ring-1 ring-indigo-300/40'
+                        : 'border-white/10 bg-white/5'
+                    }`}
+                  >
+                    <div className='flex flex-wrap items-center justify-between gap-1.5'>
+                      <span
+                        className={`text-[11px] font-bold ${active ? 'text-white' : 'text-white/70'}`}
+                      >
+                        {active ? '⭐ ' : ''}
+                        {quadrant.title}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${quadrant.impressionCls}`}
+                      >
+                        Impression: {quadrant.impression}
+                      </span>
+                    </div>
+                    <p className='mt-1 text-[11px] leading-snug text-white/60'>{quadrant.body}</p>
+                    {active && (
+                      <p className='mt-1 text-[10px] font-bold uppercase tracking-wider text-indigo-200'>
+                        ← your current quadrant
+                      </p>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
         )}

@@ -100,6 +100,11 @@ const KarmanResultsPage = () => {
   // (handleAutoDraft + handleEnhanceManually).
   const [draftWait, setDraftWait] = useState(null)
   const draftControlsRef = useRef(null)
+  // Phase 6C (Task 2) — the in-card FALLBACK status flag: set when the
+  // backend's deterministic local synthesis took over (fallbackUsed) so the
+  // "Enhance using Garud" card can show the fallback indicator beside the
+  // elapsed timer / slow-network state — all telemetry in ONE place.
+  const [draftFallbackUsed, setDraftFallbackUsed] = useState(false)
 
   // Phase 0 — "What-if" skill simulator: which missing skills the user is
   // hypothetically toggling ON (declared before the early redirect return
@@ -180,100 +185,48 @@ const KarmanResultsPage = () => {
     setDraftError(null)
   }
 
-  // Option B — manual handoff (FINAL v2.1 data-loss fix): the builder used to
-  // arrive BLANK (only the suggestedSkills banner rode along — the parsed
-  // resume was dropped). The manual path now runs the SAME grounded parser as
-  // Option A (POST /generate-resume-draft → the full canonical create_resume
-  // JSON: personal details, education, experiences, projects, technical
-  // skills, POR + achievements — extracted from the PDF upload OR the raw
-  // text input, whichever fed the audit) and hands the draft over with a
-  // `manual: true` marker: /edit_resume (Phase 1 rename — the legacy
-  // /create_resume redirects here) hydrates the parsed CV SILENTLY (no
-  // "Garud has made changes" toast, no auto-opened popover — the user stays
-  // in control and the suggestedSkills banner owns the entry). With no
-  // extracted resume text (rare), it degrades to the legacy banner-only
-  // handoff (blank builder) instead of failing.
-  const handleEnhanceManually = async () => {
+  // Option B — manual handoff. Phase 6C (Task 4) — STRICTLY MANUAL: this
+  // path now bypasses ALL Garud LLM calls, auto-rewrites and auto-suggested
+  // skill/bullet injections (the old grounded-parser POST is GONE). The
+  // builder receives ONLY the user's raw parsed/existing resume JSON,
+  // untouched, so the user keeps full manual control with zero unsolicited
+  // AI edits:
+  //   • Priority 1 — an already-staged raw parsed resume JSON from a
+  //     previous audit/draft ('vyapardock_ai_resume') rides over VERBATIM
+  //     (only the `manual: true` silent-hydration marker is added; the AI
+  //     suggestion pool is stripped so nothing auto-suggests).
+  //   • Priority 2 — banner-only handoff (blank builder) with the
+  //     missing-skills suggestion banner. The user adds everything by hand.
+  const handleEnhanceManually = () => {
     if (!allowClick('karman-manual')) return
     if (drafting) return
     setDraftError(null)
 
-    const resumeText = typeof extracted_resume_text === 'string' ? extracted_resume_text : ''
+    // Read the ALREADY-staged raw payload (a previous audit/draft) — no
+    // parser is ever re-run on this path.
+    let stagedRaw = null
+    try {
+      const raw = sessionStorage.getItem('vyapardock_ai_resume')
+      if (raw) stagedRaw = JSON.parse(raw)
+    } catch {
+      stagedRaw = null
+    }
+    const stagedDraft =
+      stagedRaw && typeof stagedRaw === 'object' && stagedRaw.draft && typeof stagedRaw.draft === 'object'
+        ? stagedRaw.draft
+        : null
 
-    // Legacy fallback — nothing parseable: banner-only handoff (blank builder).
-    if (!resumeText.trim()) {
+    if (stagedDraft && Object.keys(stagedDraft).length > 0) {
+      // Priority 1 — the existing raw resume JSON passes UNTOUCHED (the
+      // suggestion pool is emptied so the manual path injects zero
+      // auto-suggested skills/bullets).
       try {
-        sessionStorage.removeItem('vyapardock_ai_resume')
+        sessionStorage.setItem(
+          'vyapardock_ai_resume',
+          JSON.stringify({ ...stagedRaw, draft: stagedDraft, manual: true, suggested_skill_groups: [] })
+        )
       } catch {
         // sessionStorage unavailable; ignore
-      }
-      try {
-        sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
-      } catch {
-        // storage may be unavailable; ignore
-      }
-      setSelectorOpen(false)
-      navigate('/edit_resume', {
-        state: { suggestedSkills: missing_skills, from: 'karman_o_meter' },
-      })
-      return
-    }
-
-    setDrafting(true)
-    try {
-      // Purification (Task 3) — adaptive wait: no hard 35s cutoff (the backend
-      // auto-retries dense JDs with progressive 20s -> 35s -> 45s timeouts);
-      // a 150s safety backstop still aborts a genuinely dead request.
-      // Phase 2 (Task 2) — live elapsed-seconds / slow-network timer state.
-      setDraftWait({ elapsed: 0, slow: false, keepWaiting: false })
-      const { promise: draftPromise, cancel, keepWaiting } = startJdProcessingRequest(
-        GENERATE_RESUME_DRAFT_ENDPOINT,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            resume_text: resumeText,
-            job_description: typeof job_description === 'string' ? job_description : '',
-            job_title,
-            matched_skills,
-            missing_skills,
-          }),
-        },
-        { onWait: setDraftWait }
-      )
-      draftControlsRef.current = { cancel, keepWaiting }
-      const response = await draftPromise
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        // Purification — raw gateway/HTML error strings must NEVER leak into
-        // the user-facing error banner; only clean backend details pass.
-        throw new Error(
-          sanitizeUpstreamDetail(data?.detail || data?.error, 'Resume draft generation failed')
-        )
-      }
-      // Phase 2 — SUBTLE fallback status (deterministic local mode took over).
-      notifyGarudFallback(data)
-      // Same staging-pool + handoff channel as the Garud path — the ONLY
-      // difference is the `manual: true` marker (silent hydration).
-      const suggestedGroups = normalizeSuggestedSkillGroups(data?.suggested_skill_groups)
-      sessionStorage.setItem(
-        'vyapardock_ai_resume',
-        JSON.stringify({
-          draft: data?.draft ?? null,
-          warnings: Array.isArray(data?.warnings)
-            ? data.warnings.filter((w) => typeof w === 'string')
-            : [],
-          iteration:
-            typeof data?.iteration === 'number' && data.iteration >= 1 ? data.iteration : 1,
-          job_description: typeof job_description === 'string' ? job_description : '',
-          suggested_skill_groups: suggestedGroups,
-          manual: true,
-        })
-      )
-      try {
-        localStorage.setItem(PENDING_SKILLS_STORAGE_KEY, JSON.stringify(suggestedGroups))
-      } catch {
-        // storage may be unavailable; ignore
       }
       // One-time consumed handoff flag: PATH A arrival — silent hydration.
       try {
@@ -283,19 +236,25 @@ const KarmanResultsPage = () => {
       }
       setSelectorOpen(false)
       navigate('/edit_resume')
-    } catch (error) {
-      if (error?.isJdCancelled) {
-        toast.info('Garud draft cancelled')
-      } else {
-        setDraftError(
-          error?.message || 'Something went wrong while preparing your CV for manual editing.'
-        )
-      }
-    } finally {
-      draftControlsRef.current = null
-      setDraftWait(null)
-      setDrafting(false)
+      return
     }
+
+    // Priority 2 — nothing staged/parseable: banner-only handoff (blank
+    // builder). Zero AI edits; the missing-skills banner owns the entry.
+    try {
+      sessionStorage.removeItem('vyapardock_ai_resume')
+    } catch {
+      // sessionStorage unavailable; ignore
+    }
+    try {
+      sessionStorage.setItem(KARMAN_HANDOFF_STORAGE_KEY, '1')
+    } catch {
+      // storage may be unavailable; ignore
+    }
+    setSelectorOpen(false)
+    navigate('/edit_resume', {
+      state: { suggestedSkills: missing_skills, from: 'karman_o_meter' },
+    })
   }
 
   // Option A — grounded AI auto-draft via POST /generate-resume-draft.
@@ -303,6 +262,7 @@ const KarmanResultsPage = () => {
     if (!allowClick('karman-garud')) return
     if (drafting) return // disable duplicate clicks
     setDraftError(null)
+    setDraftFallbackUsed(false)
 
     const resumeText = typeof extracted_resume_text === 'string' ? extracted_resume_text : ''
     if (!resumeText.trim()) {
@@ -345,6 +305,9 @@ const KarmanResultsPage = () => {
         )
       }
       // Phase 2 — SUBTLE fallback status (deterministic local mode took over).
+      // Phase 6C (Task 2) — the same flag ALSO lights the in-card fallback
+      // indicator inside the "Enhance using Garud" card.
+      setDraftFallbackUsed(data?.fallbackUsed === true)
       notifyGarudFallback(data)
       // Unverified missing-skill suggestions arrive in a separate semantic
       // staging pool — never inside draft.technicalskills (zero premature CV
@@ -654,30 +617,52 @@ const KarmanResultsPage = () => {
 
             <div className='mt-5 flex flex-col gap-3'>
               {/* Option A — Enhance using Garud (highlighted teal/indigo).
-                  FINAL v2.1: the green 🦅 THE VYAPARBOT pill badge is gone —
-                  only the clean heading, subtitle and loading state remain. */}
-              <button
-                type='button'
-                onClick={handleAutoDraft}
-                disabled={drafting}
-                className='group relative flex flex-col gap-1.5 rounded-2xl border border-teal-400/40 bg-gradient-to-br from-teal-500/20 via-slate-800/60 to-indigo-500/20 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-teal-300/60 hover:shadow-lg hover:shadow-teal-950/40 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
-              >
-                <span className='font-[Poppins] text-base font-bold text-white'>
-                  Enhance using Garud
-                </span>
-                <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
-                  Auto-parses your uploaded resume &amp; tailors bullets + missing skills to
-                  this JD.
-                </span>
-                {drafting && (
-                  <span className='mt-1 inline-flex items-center gap-2 text-xs font-semibold text-teal-200'>
-                    <span className='h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-200/40 border-t-teal-200' />
-                    Garud is drafting your tailored CV...
+                  Phase 6C (Task 2): ALL processing telemetry — the live
+                  elapsed-seconds timer, the network latency / slow-connection
+                  warning, the retry (Keep Waiting / Cancel) controls and the
+                  fallback status — renders INSIDE the bottom of this card.
+                  The standalone status pill below "Edit Manually in Builder"
+                  (which duplicated "Garud is drafting your tailored CV...
+                  (2s)") is GONE. */}
+              <div className='group relative flex flex-col gap-1.5 rounded-2xl border border-teal-400/40 bg-gradient-to-br from-teal-500/20 via-slate-800/60 to-indigo-500/20 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-teal-300/60 hover:shadow-lg hover:shadow-teal-950/40'>
+                <button
+                  type='button'
+                  onClick={handleAutoDraft}
+                  disabled={drafting}
+                  aria-label='Enhance using Garud'
+                  className='flex flex-col gap-1.5 text-left disabled:cursor-wait'
+                >
+                  <span className='font-[Poppins] text-base font-bold text-white'>
+                    Enhance using Garud
                   </span>
+                  <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
+                    Auto-parses your uploaded resume &amp; tailors bullets + missing skills to
+                    this JD.
+                  </span>
+                </button>
+                {/* Phase 6C (Task 2) — unified in-card telemetry: elapsed
+                    timer + slow-network buffering state with Keep Waiting /
+                    Cancel controls + the fallback indicator. */}
+                {drafting && (
+                  <div className='mt-1'>
+                    <GarudWaitIndicator
+                      wait={draftWait}
+                      label='Garud is drafting your tailored CV…'
+                      onKeepWaiting={() => draftControlsRef.current?.keepWaiting?.()}
+                      onCancel={() => draftControlsRef.current?.cancel?.()}
+                    />
+                    {draftFallbackUsed && (
+                      <p className='mt-1.5 text-[11px] font-semibold text-teal-200/80'>
+                        🦅 Garud gateway was busy — deterministic local mode drafted this CV.
+                      </p>
+                    )}
+                  </div>
                 )}
-              </button>
+              </div>
 
-              {/* Option B — Edit Manually in Builder */}
+              {/* Option B — Edit Manually in Builder. Phase 6C (Task 4) —
+                  STRICTLY MANUAL: zero Garud LLM calls / auto-rewrites /
+                  auto-suggested injections on this path. */}
               <button
                 type='button'
                 onClick={handleEnhanceManually}
@@ -688,26 +673,12 @@ const KarmanResultsPage = () => {
                   Edit Manually in Builder
                 </span>
                 <span className='text-xs leading-relaxed text-white/60 md:text-[13px]'>
-                  Start the builder yourself and apply the missing skills
+                  Strictly manual — zero AI edits. Start the builder yourself and apply the
+                  missing skills
                   {missing_skills.length > 0 ? ` (${missing_skills.length} suggested)` : ''}.
                 </span>
               </button>
             </div>
-
-            {/* Phase 2 (Task 2) — live elapsed-seconds counter + the
-                progressive "Slow network detected — retrying with Garud
-                (Ns)..." buffering state with Keep Waiting / Cancel controls
-                while either draft trigger is in flight. */}
-            {drafting && (
-              <div className='mt-4'>
-                <GarudWaitIndicator
-                  wait={draftWait}
-                  label='Garud is drafting your tailored CV…'
-                  onKeepWaiting={() => draftControlsRef.current?.keepWaiting?.()}
-                  onCancel={() => draftControlsRef.current?.cancel?.()}
-                />
-              </div>
-            )}
 
             {draftError && (
               <div className='animate-share-menu mt-4 rounded-2xl border border-rose-400/40 bg-rose-500/10 px-4 py-3'>

@@ -14,6 +14,17 @@ import { useSyncExternalStore } from 'react'
 let activeResume = null
 const listeners = new Set()
 
+// Phase 6C (Task 1) — MS Word–STYLE SAVED STATE. The canonical snapshot key
+// (useSaveResumeToVault's stableKey over { data, template }) of the payload
+// that EXACTLY matches the persisted Vault unit bound to the active session.
+// Set on every successful save (PUT in place / POST new unit) and on every
+// saved-resume load into a workspace; cleared with the session itself. The
+// /edit_resume "Unsaved Changes" blocker consults it: when the live form
+// still byte-matches the persisted record there are NO genuine unsaved
+// edits, so the stray SweetAlert2 modal never fires on route transitions
+// (e.g. /view_resume → /karman_o_meter).
+let savedSnapshotKey = ''
+
 const emit = () => {
   listeners.forEach((listener) => listener())
 }
@@ -41,10 +52,27 @@ export const setActiveResume = (next) => {
 
 /** Close the active file session (Start New / Clear Form / unit deleted). */
 export const clearActiveResume = () => {
+  // Phase 6C (Task 1) — closing the session also retires its saved-state:
+  // a blank / new resume is NEVER "saved" until its first successful save.
+  savedSnapshotKey = ''
   if (activeResume === null) return
   activeResume = null
   emit()
 }
+
+/**
+ * Phase 6C (Task 1) — mark the open file CLEAN: record the canonical snapshot
+ * key of the payload that now matches the persisted Vault unit (called by
+ * useSaveResumeToVault after every successful PUT/POST, and by the builder
+ * when a saved unit is loaded). '' = unknown / never saved.
+ */
+export const markResumeSaved = (snapshotKeyValue) => {
+  savedSnapshotKey = String(snapshotKeyValue || '')
+  emit()
+}
+
+/** The saved-snapshot key the live form is compared against ('' = none). */
+export const getResumeSavedSnapshotKey = () => savedSnapshotKey
 
 /** Reflect an inline rename (PATCH) in the open session without a refetch. */
 export const renameActiveResume = (title) => {

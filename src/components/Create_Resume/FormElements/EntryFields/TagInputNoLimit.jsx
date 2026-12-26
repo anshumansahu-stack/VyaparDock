@@ -6,6 +6,11 @@ import { capitalizeTag, isValidTag, sanitizeSkillTagList } from '../../utils/tag
 
 const TagInputNoLimit = (props) => {
   const [inputValue, setInputValue] = useState('')
+  // Phase 6C (Task 5) — double-click inline tag editing: `editingIndex`
+  // marks the chip that turned into an on-the-spot input field (null =
+  // idle); `editValue` holds its draft text.
+  const [editingIndex, setEditingIndex] = useState(null)
+  const [editValue, setEditValue] = useState('')
 
   return (
     <Controller
@@ -30,6 +35,55 @@ const TagInputNoLimit = (props) => {
         const removeTag = (tagToRemove) => {
           const updatedTags = tags.filter(tag => tag !== tagToRemove);
           field.onChange(updatedTags);
+        }
+
+        // --- Phase 6C (Task 5) — double-click inline tag editing -----------
+        // Double-click any rendered chip → it becomes an inline input on the
+        // spot. Enter / onBlur COMMITS through the canonical pipeline
+        // (sanitizeSkillTagList splits compound/invalid strings + applies
+        // canonicalTags.json casing; capitalizeTag is the single-tag
+        // fallback), deduplicating case-insensitively and DELETING the tag
+        // when the input is cleared. Escape cancels cleanly with ZERO
+        // mutation.
+        const startTagEdit = (tagIndex, tag) => {
+          setEditingIndex(tagIndex);
+          setEditValue(String(tag ?? ''));
+        }
+
+        const cancelTagEdit = () => {
+          setEditingIndex(null);
+          setEditValue('');
+        }
+
+        const commitTagEdit = (originalTag) => {
+          const raw = String(editValue).trim();
+          setEditingIndex(null);
+          setEditValue('');
+          // Unchanged text → no-op (no mutation, no validation noise).
+          if (raw === String(originalTag ?? '').trim()) return;
+          // Cleared → delete the tag.
+          if (!raw) {
+            removeTag(originalTag);
+            return;
+          }
+          // Canonical sanitization first (splitting + canonical casing);
+          // capitalizeTag is the fallback for a single valid tag, and
+          // isValidTag is the final validity gate (zero invalid tags).
+          const cleanedParts = sanitizeSkillTagList(raw);
+          const fallback = capitalizeTag(raw);
+          const replacement = cleanedParts.length > 0
+            ? cleanedParts[0]
+            : isValidTag(fallback) ? fallback : '';
+          if (!replacement) {
+            toast.error("Invalid entry — max 25 characters, letters/numbers/basic symbols only.");
+            return;
+          }
+          // Case-insensitive dedupe against the OTHER tags.
+          if (tags.some((t) => t !== originalTag && String(t).toLowerCase() === replacement.toLowerCase())) {
+            toast.info(`"${replacement}" is already in this list — the original tag was kept.`);
+            return;
+          }
+          field.onChange(tags.map((t) => (t === originalTag ? replacement : t)));
         }
 
         const processInput=()=>{
@@ -102,23 +156,51 @@ const TagInputNoLimit = (props) => {
             <div className={`w-full min-h-12.5 border border-solid p-2 rounded-md flex flex-nowrap overflow-x-auto no-scrollbar gap-2 items-center transition-colors duration-200 ${props.className || ""} ${!shouldShowError ? 'border-white bg-white/10' : 'border-red-600 bg-red-400/10'
               }`}>
 
+              {/* Phase 6C (Task 5): DOUBLE-CLICK any chip to rename it inline
+                  (Enter / blur commits via the canonical sanitize pipeline;
+                  Escape cancels; clearing the input deletes the tag). */}
               {tags.map((tag, tagIndex) => (
-                <span
-                  key={tagIndex}
-                  className="flex items-center gap-1.5 bg-transparent border border-solid border-white/20 text-white shrink-0 font-[Braah_One] text-md px-2.5 py-1 rounded-md transition-colors hover:bg-white/10"
-                  title={tag}
-                >
-                  <span className="max-w-[7ch] truncate block">
-                    {tag}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeTag(tag)}
-                    className="text-red-400 font-bold hover:text-red-300 text-xl focus:outline-none cursor-pointer shrink-0 ml-0.5"
+                editingIndex === tagIndex ? (
+                  <input
+                    key={tagIndex}
+                    type="text"
+                    autoFocus
+                    value={editValue}
+                    onChange={(e) => setEditValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitTagEdit(tag);
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        cancelTagEdit();
+                      }
+                    }}
+                    onBlur={() => commitTagEdit(tag)}
+                    aria-label={`Edit skill tag ${tag}`}
+                    title="Enter to save · Escape to cancel"
+                    className="w-28 shrink-0 rounded-md border border-solid border-indigo-300/60 bg-transparent px-2 py-1 font-[Braah_One] text-md text-white outline-none"
+                  />
+                ) : (
+                  <span
+                    key={tagIndex}
+                    onDoubleClick={() => startTagEdit(tagIndex, tag)}
+                    className="flex items-center gap-1.5 bg-transparent border border-solid border-white/20 text-white shrink-0 font-[Braah_One] text-md px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 cursor-pointer"
+                    title={`${tag} — double-click to edit`}
                   >
-                    ×
-                  </button>
-                </span>
+                    <span className="max-w-[7ch] truncate block">
+                      {tag}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeTag(tag)}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      className="text-red-400 font-bold hover:text-red-300 text-xl focus:outline-none cursor-pointer shrink-0 ml-0.5"
+                    >
+                      ×
+                    </button>
+                  </span>
+                )
               ))}
 
               <input

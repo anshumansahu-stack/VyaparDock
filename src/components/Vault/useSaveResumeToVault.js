@@ -19,13 +19,17 @@ import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
 import { VAULT_RESUME_ENDPOINT, VAULT_RESUMES_ENDPOINT } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
-import { getActiveResume, setActiveResume } from './activeResumeStore'
+import { getActiveResume, markResumeSaved, setActiveResume } from './activeResumeStore'
 
 // Phase 3 (Task 3) — order-insensitive canonical JSON for the identical-
 // snapshot comparison (the live form's key order and the Mongo round-tripped
 // payload's key order can differ; sorting object keys makes the identity
 // check exact without false negatives).
-const stableKey = (value) => {
+// Phase 6C (Task 1) — EXPORTED: the /edit_resume "Unsaved Changes" blocker
+// hashes the live form with the SAME function and compares it against the
+// persisted unit's saved-snapshot key (activeResumeStore) — byte-identical
+// → the file is saved, no stray modal.
+export const stableKey = (value) => {
   if (Array.isArray(value)) return `[${value.map(stableKey).join(',')}]`
   if (value && typeof value === 'object') {
     return `{${Object.keys(value)
@@ -206,6 +210,11 @@ export const useSaveResumeToVault = () => {
             title: String(data?.resume?.title || newTitle || autoLabel(resumeData)),
           }
           if (resume.resumeId) setActiveResume(resume)
+          // Phase 6C (Task 1) — MS Word–STYLE clean state: the new unit now
+          // persists EXACTLY this payload → mark the session saved (the
+          // /edit_resume blocker never pops a stray "Unsaved Changes" modal
+          // for an unedited fresh save).
+          markResumeSaved(stableKey({ data: resumeData, template: template || 'classic' }))
           // Immediate context sync — GET /api/vault refreshes AuthContext's
           // vault (buckets included) so Resume Storage renders the fresh count.
           await refreshVault?.()
@@ -236,6 +245,11 @@ export const useSaveResumeToVault = () => {
           title: String(data?.resume?.title || targetTitle || autoLabel(resumeData)),
         }
         setActiveResume(resume)
+        // Phase 6C (Task 1) — MS Word–STYLE clean state: the in-place PUT
+        // overwrote the open unit with EXACTLY this payload → the session is
+        // saved (isSaved = true); no name prompt ever fires for an existing
+        // file, and the route-change guard stays silent until a real edit.
+        markResumeSaved(stableKey({ data: resumeData, template: template || 'classic' }))
         await refreshVault?.()
         toast.success(`Saved ${resume.title}`)
         return { saved: true, resume }
