@@ -181,6 +181,21 @@ const SavedJobsTab = ({
                     applied · {formatWhen(job.appliedAt)}
                   </span>
                 ) : null}
+                {/* Phase 5 (Task 3) — the Applied Resume provenance badge:
+                    rendered ONLY when the PATCH status flow recorded which
+                    Vault resume version was submitted (appliedResumeId +
+                    appliedResumeTitle from the /view_resume and
+                    /karman_o_meter "Apply to Saved Job" dropdowns). */}
+                {job.appliedResumeTitle ? (
+                  <span
+                    className='rounded-full border border-sky-300/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-100'
+                    title={`Resume version submitted: ${job.appliedResumeTitle}${
+                      job.appliedResumeId ? ` (resumeId ${job.appliedResumeId})` : ''
+                    }`}
+                  >
+                    📄 Applied with: {job.appliedResumeTitle}
+                  </span>
+                ) : null}
               </div>
 
               <p className='mt-2 line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-white/55'>

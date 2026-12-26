@@ -125,13 +125,22 @@ export const markJobApplied = (job) =>
 
 // Phase 5 — the Saved Jobs 4-stage status selector: PATCH
 // /api/vault/jobs/{jobId}/status ('Saved' | 'Applied' | 'Interviewing' |
-// 'Rejected / Closed').
-export const updateJobStatus = async (jobId, status) => {
+// 'Rejected / Closed'). Phase 5 final polish — the OPTIONAL `provenance`
+// object ({ appliedResumeId, appliedResumeTitle }) attaches the Vault
+// resume version the user submitted (the /view_resume and
+// /karman_o_meter "Apply to Saved Job" flows pass the active resume's
+// identity); blank/omitted values never erase the stored record.
+export const updateJobStatus = async (jobId, status, provenance) => {
+  const body = { status }
+  const resumeId = String(provenance?.appliedResumeId || '').trim()
+  const resumeTitle = String(provenance?.appliedResumeTitle || '').trim()
+  if (resumeId) body.appliedResumeId = resumeId
+  if (resumeTitle) body.appliedResumeTitle = resumeTitle
   const response = await fetch(VAULT_JOB_STATUS_ENDPOINT(jobId), {
     method: 'PATCH',
     headers: JSON_HEADERS,
     credentials: 'include',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify(body),
   })
   if (!response.ok) {
     throw new Error(await readDetail(response, 'Could not update the job status.'))

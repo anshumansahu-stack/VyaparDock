@@ -20,6 +20,9 @@ import {
 // Phase 2 (Task 2) — live elapsed/slow-buffer wait indicator for the
 // Enhance-CV Garud draft triggers below.
 import GarudWaitIndicator from '../common/GarudWaitIndicator'
+// Phase 5 (Task 4) — the results action bar's "Apply to Saved Job ▾"
+// shortcut: strong scorers apply immediately without switching tabs.
+import { ApplyToSavedJobDropdown } from '../common/ApplyToSavedJobDropdown'
 import { toast } from 'react-toastify'
 import {
   KARMAN_HANDOFF_STORAGE_KEY,
@@ -580,6 +583,17 @@ const KarmanResultsPage = () => {
             </button>
             <ShareMenu open={shareOpen} title={reportTitle} text={reportText} />
           </div>
+
+          {/* Phase 5 (Task 4) — "Apply to Saved Job ▾": auto-highlights any
+              Vault Saved Job matching the audited JD (deterministic token
+              overlap against the job title + JD text, then the stored
+              matchScore) so a strong score converts to an application
+              immediately. Selecting a job opens applyUrl in a new tab + the
+              "Mark Applied" tracking toast (no active saved file here → no
+              provenance attached; the stored record survives). */}
+          <ApplyToSavedJobDropdown
+            matchText={`${job_title || ''} ${typeof job_description === 'string' ? job_description : ''}`}
+          />
 
           <button
             type='button'

@@ -1,3 +1,21 @@
+[2026-12-26] - Frontend: Phase 5 (Final Polish) — Resume Provenance Tracking, "Apply to Saved Job ▾" Shortcuts on /view_resume & /karman_o_meter & the Applied Resume Badge
+
+• Files Deleted:
+	• None
+• Files Created:
+	• src/components/common/ApplyToSavedJobDropdown.jsx
+• Files Modified:
+	• src/components/Sandhaan/sandhaanApi.js
+	• src/components/common/ApplyNowAnchor.jsx
+	• src/components/Vault/SavedJobsTab.jsx
+	• src/components/Create_Resume/CreateResume.jsx
+	• src/components/Karman_o_meter/KarmanResultsPage.jsx
+	• CHANGELOG.md
+• Changes Made:
+	• **Task 4 — "Apply to Saved Job ▾" shortcuts (NEW shared `ApplyToSavedJobDropdown`):** the Resume Preview (`/view_resume` — CreateResume's view_form action bar, alongside Download PDF ↓ + Save Resume to Vault) AND the Karman-o-Meter results action bar now carry a 🔗 **Apply to Saved Job ▾** dropdown. It lazy-loads the Vault Saved Jobs (GET /api/vault, session cookie; guests get a sign-in hint), **auto-highlights the top pick** — the LINKED job first (`appliedResumeId` === the active resume's resumeId), then the best deterministic JD-overlap match against the audited job title + JD text (Karman), falling back to the highest stored Match % — rendered as "⭐ Recommended: [Role] @ [Company]", followed by the remaining jobs with their 4-stage status pills + Match % badges. Selecting a job opens `applyUrl` in a new tab (the shared `ApplyNowAnchor` — the literal `target="_blank" rel="noopener noreferrer"` contract) and fires the established "Did you complete your application…? [Mark Applied]" toast. The /view_resume instance passes the ACTIVE saved resume's identity (`useActiveResume` → resumeId + title); the Karman instance passes only the JD match context (no active file → no provenance, stored record survives).
+	• **Task 1/3 — resume-version provenance end-to-end:** `ApplyNowAnchor` grew optional `resumeId`/`resumeTitle` props — the Mark Applied confirm now runs `markJobApplied` (POST /api/vault/jobs, status "Applied") FOLLOWED BY `updateJobStatus(jobId, 'Applied', { appliedResumeId, appliedResumeTitle })` so PATCH /api/vault/jobs/{jobId}/status records exactly which resume version was submitted; the /vault Saved Jobs tab renders the **📄 "Applied with: [filename]" provenance badge** on the job card whenever `appliedResumeTitle` is recorded (title tooltip carries the resumeId). `sandhaanApi.updateJobStatus` accepts the optional `provenance` argument (blank values are never sent — the backend keeps the stored record).
+	• **Verification:** `npm run build` exit 0 · `npx eslint` on ALL 6 modified/created source files exit 0 (zero warnings) · backend `pipeline/test.py` Steps 1–28 exit 0 in vyapardock_env (new Step 28 covers the appliedResumeId/appliedResumeTitle provenance contract + the full Phase 5 surface sweep — see the backend CHANGELOG).
+
 [2026-12-25] - Frontend: Phase 5 — Saved Jobs Application Tracking: 3 Distinct Save Actions, Apply Now Tracking Toast, 4-Stage Status Pipeline & Saved Jobs Tab Upgrade
 
 • Files Deleted:

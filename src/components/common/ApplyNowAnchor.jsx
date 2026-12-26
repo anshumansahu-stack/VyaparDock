@@ -11,11 +11,17 @@
 // repeated clicks never spam the toast stack. Shared by the Sandhaan job
 // card, the detail drawer and the /vault Saved Jobs tab.
 import { toast } from 'react-toastify'
-import { markJobApplied } from '../Sandhaan/sandhaanApi'
+import { markJobApplied, updateJobStatus } from '../Sandhaan/sandhaanApi'
 
 // Module-private on purpose — the react-refresh only-export-components rule
 // keeps this file component-only; every consumer renders <ApplyNowAnchor>.
-const showApplyConfirmToast = (job) => {
+// Phase 5 final polish — the OPTIONAL resumeId/resumeTitle carry the active
+// saved resume's identity: after the auto-save (markJobApplied → POST
+// /api/vault/jobs with status "Applied"), a follow-up PATCH
+// /api/vault/jobs/{jobId}/status attaches appliedResumeId +
+// appliedResumeTitle so the Saved Jobs tab records exactly which resume
+// version was submitted (omitted → the stored provenance survives).
+const showApplyConfirmToast = (job, resumeId = '', resumeTitle = '') => {
   const role = String(job?.title || '').trim() || 'this role'
   const company = String(job?.company || '').trim()
   const place = company ? ` at ${company}` : ''
@@ -33,6 +39,17 @@ const showApplyConfirmToast = (job) => {
             toast.dismiss(toastId)
             try {
               await markJobApplied(job)
+              // Provenance follow-up — only when a resume identity was
+              // supplied AND the job carries a stable id to PATCH.
+              if (resumeId || resumeTitle) {
+                const jobId = String(job?.jobId || job?.id || '').trim()
+                if (jobId) {
+                  await updateJobStatus(jobId, 'Applied', {
+                    appliedResumeId: resumeId,
+                    appliedResumeTitle: resumeTitle,
+                  })
+                }
+              }
               toast.success(`Marked "${role}" as Applied ✓ — tracked in Saved Jobs`)
             } catch (error) {
               toast.error(error?.message || 'Could not mark this job as applied.')
@@ -50,7 +67,7 @@ const showApplyConfirmToast = (job) => {
 
 // The Apply Now anchor — renders nothing when the provider exposes no
 // applyUrl (the callers keep their own "no apply link" fallbacks).
-export const ApplyNowAnchor = ({ job, className = '', children = 'Apply Now ↗' }) => {
+export const ApplyNowAnchor = ({ job, className = '', children = 'Apply Now ↗', resumeId = '', resumeTitle = '' }) => {
   const applyUrl = String(job?.applyUrl || '').trim()
   if (!applyUrl) return null
   return (
@@ -58,7 +75,7 @@ export const ApplyNowAnchor = ({ job, className = '', children = 'Apply Now ↗'
       href={applyUrl}
       target='_blank'
       rel='noopener noreferrer'
-      onClick={() => showApplyConfirmToast(job)}
+      onClick={() => showApplyConfirmToast(job, resumeId, resumeTitle)}
       className={className}
     >
       {children}

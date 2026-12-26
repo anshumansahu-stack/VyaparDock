@@ -27,7 +27,12 @@ import ActiveResumeBadge from '../Vault/ActiveResumeBadge'
 import {
   clearActiveResume,
   setActiveResume,
+  useActiveResume,
 } from '../Vault/activeResumeStore'
+// Phase 5 (Task 4) — the /view_resume action bar's "Apply to Saved Job ▾"
+// shortcut (Vault Saved Jobs picker + the Mark Applied tracking toast with
+// the active resume's provenance).
+import { ApplyToSavedJobDropdown } from '../common/ApplyToSavedJobDropdown'
 import { deriveSectionOrder } from '../QuickCraftWorkspace/canvasModel'
 import { API_BASE_URL } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
@@ -546,6 +551,12 @@ const CreateResume = () => {
   // Approve & Finalize / Download PDF stay locked (counter in
   // utils/garudRequests.js — every call site brackets its request).
   const garudAiBusy = useGarudRequestsActive()
+  // Phase 5 (Task 4) — the active saved-resume "file" session ({ resumeId,
+  // title } | null): feeds the /view_form "Apply to Saved Job ▾" dropdown so
+  // the Mark Applied confirm can link the submitted job to this exact resume
+  // version (appliedResumeId / appliedResumeTitle provenance) and the
+  // dropdown can auto-highlight any job already applied with THIS file.
+  const activeResume = useActiveResume()
   // FINAL v2.1 — the "Unsaved Changes" blocker's Save now snapshots the live
   // resume DIRECTLY into the MongoDB Master Vault Resume Storage (the browser
   // localStorage progress cache is fully retired — resumes persist in the Vault).
@@ -1125,6 +1136,18 @@ const CreateResume = () => {
                   inline spinner while any save (especially the New Save POST)
                   is in flight. */}
               <ViewFormSaveActions />
+              {/* Phase 5 (Task 4) — "Apply to Saved Job ▾": auto-highlights
+                  the linked (appliedResumeId === active resumeId) or
+                  highest-matching Vault Saved Job at the top ("Recommended:
+                  [Role] @ [Company]"), then the remaining saved jobs (status
+                  pills + Match %). Selecting a job opens applyUrl in a new
+                  tab + the "Mark Applied" toast; the confirm PATCHes this
+                  active resume's resumeId + title as the submitted-version
+                  provenance. */}
+              <ApplyToSavedJobDropdown
+                resumeId={activeResume?.resumeId || ''}
+                resumeTitle={activeResume?.title || ''}
+              />
             </div>
             {/* Row 2: template switcher, centered on its own row */}
             <div className="flex items-center justify-center w-full">
