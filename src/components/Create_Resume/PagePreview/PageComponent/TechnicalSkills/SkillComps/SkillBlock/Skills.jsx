@@ -14,14 +14,19 @@ const Skills = (props) => {
     ? props.tecSk.skillList.filter((s) => typeof s === 'string' && s.trim() !== '')
     : [];
 
+  // Phase 6 (Task 4) — non-classic templates NO LONGER hardcode Inter: the
+  // value text inherits the template root font (Modern Teal → Inter,
+  // Executive Minimal → IBM Plex Sans via the index.css scoping), so the
+  // skills rows always match their template's body voice. leading-relaxed
+  // mirrors the Experience body bullets' line height exactly.
   const fontCls = template === 'classic'
     ? 'font-[EB_Garamond,Georgia,serif]'
-    : 'font-[Inter,ui-sans-serif,system-ui,sans-serif]'
+    : ''
 
   // Comma-separated inline list (e.g., "Python, PostgreSQL, PowerBI")
   const displaySkills = skills.length > 0 ? skills.join(', ') : '';
   return (
-    <TextFieldContainer className={fontCls + ' text-left'}>
+    <TextFieldContainer className={(fontCls + ' text-left leading-relaxed').trim()}>
       {displaySkills ? displaySkills : ""}
     </TextFieldContainer>
     )

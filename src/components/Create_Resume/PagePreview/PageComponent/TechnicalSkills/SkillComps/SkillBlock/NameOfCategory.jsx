@@ -8,11 +8,16 @@ const NameOfCategory = (props) => {
   const ctx = useContext(DataContext) || {}
   const template = ctx.selectedTemplate || 'classic'
   const categoryName = typeof props.tecSk?.category === 'string' ? props.tecSk.category.trim() : '';
+  // Phase 6 (Task 4) — non-classic templates inherit the template root font
+  // (no hardcoded Inter) so the label matches the body voice; leading-relaxed
+  // aligns with the Experience body bullets. (Executive Minimal renders its
+  // skills rows through SkillBlock's inline single-paragraph branch instead —
+  // this label path serves Classic Serif + Modern Teal only.)
   const fontCls = template === 'classic'
     ? 'font-[EB_Garamond,Georgia,serif]'
-    : 'font-[Inter,ui-sans-serif,system-ui,sans-serif]'
+    : ''
   return (
-    <TextFieldContainer className={fontCls + ' font-bold w-max whitespace-nowrap items-start!'}>
+    <TextFieldContainer className={(fontCls + ' font-bold w-max whitespace-nowrap items-start! leading-relaxed').trim()}>
     {/* // Whitespace-nowrap prevents the text from wrapping onto a newline */}
       {categoryName ? categoryName + ':' : ""}
     </TextFieldContainer>

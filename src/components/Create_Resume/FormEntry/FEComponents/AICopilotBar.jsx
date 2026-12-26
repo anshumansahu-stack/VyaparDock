@@ -15,8 +15,28 @@ import {
   applyTagSanitization,
 } from './aiDraftUtils'
 import { sanitizeSkillTagList, capitalizeTag } from '../../utils/tagUtils'
-import { useGarudRequestsActive } from '../../../../utils/garudRequests'
+import {
+  consumeGarudStopToast,
+  keepWaitingGarudRequest,
+  startGarudTrackedRequest,
+  stopActiveGarudRequest,
+  useGarudRequestsActive,
+  useGarudTelemetry,
+} from '../../../../utils/garudRequests'
 import { allowClick } from '../../../../utils/clickGuard'
+// Phase 6 (Task 5) — the unified floating-button telemetry: the spinning
+// ring around this orb, the live elapsed counter, the slow-network label and
+// the Stop (■) abort control are driven by the GLOBAL Garud request store
+// (identical contract to /quick_craft's FloatingGarudDock). Phase 6
+// (Task 6) — the linked-list action history (cascade Undo/Redo + bubble
+// deletion) renders INSIDE this drawer; the standalone header Undo button
+// is gone.
+import GarudActionHistory from '../../../common/GarudActionHistory'
+import {
+  GARUD_HISTORY_DEFAULT_LIMIT,
+  createHistoryNode,
+  useGarudHistory,
+} from '../../../../utils/garudHistory'
 // Phase 2 (Task 4) — the shared Garud notification inbox: every refine-entry
 // contract warning (e.g. "The refined experiences text has 1 bullet(s)…")
 // pushed by EnhanceWithGarudMenu / OneLineDescriptionBox lands here as an
@@ -138,7 +158,13 @@ const AICopilotBar = ({
 
   const warnings = Array.isArray(aiDraftMeta?.warnings) ? aiDraftMeta.warnings : []
   const version = Math.max(1, aiDraftMeta?.iteration || draftHistory.length || 1)
-  const canUndo = draftHistory.length > 1
+  // Phase 6 (Task 5) — global in-flight telemetry (null = idle): drives the
+  // orb's progress ring, the status pill and the Stop (■) button.
+  const garudTelemetry = useGarudTelemetry()
+  const garudSlow = Boolean(garudTelemetry?.slow) && !garudTelemetry?.keepWaiting
+  // Phase 6 (Task 6) — linked-list action history for the completed Garud
+  // refinement actions (default 10 bubbles, 20-bubble premium ceiling).
+  const garudHistory = useGarudHistory(GARUD_HISTORY_DEFAULT_LIMIT)
 
   // Bounded stop rule (Phase 0): refinement calls hard-stop at MAX_GARUD_ROUNDS;
   // a gentle diminishing-returns nudge appears once round 3 is reached.
@@ -326,9 +352,14 @@ const AICopilotBar = ({
       return
     }
 
-    setRefining(true)
-    try {
-      const response = await fetch(GENERATE_RESUME_DRAFT_ENDPOINT, {
+    // Phase 6 (Task 5) — CONCURRENT GUARD + global telemetry: while ANY Garud
+    // request is in flight the tracked helper fires the yellow "Garud is
+    // already working overtime!" warning and returns null — abort before any
+    // local state change. The in-flight status (ring / elapsed counter /
+    // slow-network label / Stop ■) rides the unified floating Garud button.
+    const tracked = startGarudTrackedRequest(
+      GENERATE_RESUME_DRAFT_ENDPOINT,
+      {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -337,7 +368,13 @@ const AICopilotBar = ({
           current_draft: methods.getValues(),
           refinement_instruction: refinementInstruction,
         }),
-      })
+      },
+      'Refining your CV draft…'
+    )
+    if (!tracked) return
+    setRefining(true)
+    try {
+      const response = await tracked.promise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         throw new Error(data?.detail || data?.error || 'AI refinement failed')
@@ -349,6 +386,17 @@ const AICopilotBar = ({
       // the refined draft and persist it.
       const snapshot = methods.getValues()
       setDraftHistory((prev) => [...prev, snapshot])
+      // Phase 6 (Task 6) — the completed refinement becomes ONE doubly-linked
+      // history node (beforeState = the pre-refinement form values,
+      // afterState = the refined draft) rendered as a cascade-undoable
+      // bubble inside this drawer.
+      garudHistory.append(
+        createHistoryNode({
+          label: refinementInstruction,
+          beforeState: snapshot,
+          afterState: newDraft,
+        })
+      )
       methods.reset(newDraft)
       setAiDraftMeta((prev) => ({
         ...prev,
@@ -370,22 +418,41 @@ const AICopilotBar = ({
       setInstruction('')
       toast.success('Garud refined your CV draft 🦅')
     } catch (error) {
-      setRefineError(error?.message || 'Something went wrong while refining the draft.')
+      if (error?.isJdCancelled) {
+        // Phase 6 (Task 5) — a floating-button Stop already toasted
+        // "Garud analysis stopped"; only a non-Stop cancel gets its own toast.
+        if (!consumeGarudStopToast()) {
+          setRefineError('Garud refinement cancelled.')
+        }
+      } else {
+        setRefineError(error?.message || 'Something went wrong while refining the draft.')
+      }
     } finally {
       setRefining(false)
     }
   }
 
-  // Undo — pop the prior snapshot off the version stack and restore it.
-  const handleUndo = () => {
-    if (!canUndo) return
-    const snapshot = draftHistory[draftHistory.length - 1]
-    const nextHistory = draftHistory.slice(0, -1)
-    const cleanSnapshot = normalizeAiDraft(snapshot)
-    setDraftHistory(nextHistory)
-    methods.reset(cleanSnapshot)
-    setAiDraftMeta((prev) => ({ ...prev, iteration: Math.max(1, nextHistory.length) }))
-    toast.info('Reverted to the previous draft version.')
+  // --- Phase 6 (Task 6) — cascade Undo / Redo / delete over the linked-list
+  // action history (the standalone header Undo button is GONE — every bubble
+  // in the drawer carries its own controls).
+  const restoreHistoryState = (state) => {
+    if (!state || typeof state !== 'object') return
+    methods.reset(normalizeAiDraft(state))
+  }
+  const handleHistoryUndo = (index) => {
+    const state = garudHistory.undoAt(index)
+    restoreHistoryState(state)
+    toast.info('Garud action undone')
+  }
+  const handleHistoryRedo = (index) => {
+    const state = garudHistory.redoAt(index)
+    restoreHistoryState(state)
+    toast.success('Garud action re-applied')
+  }
+  const handleHistoryDelete = (index) => {
+    const { state } = garudHistory.deleteAt(index)
+    restoreHistoryState(state)
+    toast.info('History bubble deleted')
   }
 
   // Maps the human-readable broken-page names returned by
@@ -469,6 +536,9 @@ const AICopilotBar = ({
     updatePending([])
     setAiDraftMeta((prev) => ({ ...prev, active: false }))
     setDraftHistory([])
+    // Phase 6 (Task 6) — Approve & Finalize also clears the linked-list
+    // action history (the finalized CV is the new baseline).
+    garudHistory.clear()
     // Phase 2 (Task 4) — "Approve & Finalize" EXPLICITLY closes the floating
     // Garud drawer (setOpen(false) — the popover/drawer unmounts and its
     // notification inbox state is retained in the shared store) BEFORE the
@@ -492,7 +562,37 @@ const AICopilotBar = ({
         title='Garud — The VyaparBot'
         className='no-print group fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-indigo-600 text-2xl shadow-2xl shadow-black/40 transition-all duration-200 ease-out hover:scale-105 active:scale-95 print:hidden'
       >
+        {/* Phase 6 (Task 5) — in-flight progress ring (teal; amber once the
+            slow-network state kicks in) — identical contract to /quick_craft's
+            FloatingGarudDock orb. */}
+        {garudTelemetry && (
+          <span
+            aria-hidden='true'
+            className={
+              'pointer-events-none absolute -inset-1.5 rounded-full border-2 border-t-transparent animate-spin ' +
+              (garudSlow ? 'border-amber-300/80' : 'border-teal-300/70')
+            }
+          />
+        )}
         <span aria-hidden='true'>🦅</span>
+        {/* Phase 6 (Task 5) — Stop (■) abort badge ON the orb while any Garud
+            request is in flight: aborts the active AbortController instantly
+            and toasts "Garud analysis stopped". */}
+        {garudTelemetry && (
+          <span
+            role='button'
+            tabIndex={-1}
+            aria-label='Stop Garud analysis'
+            title='Stop Garud analysis'
+            onClick={(event) => {
+              event.stopPropagation()
+              stopActiveGarudRequest()
+            }}
+            className='absolute -left-1 -top-1 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-rose-300/60 bg-rose-600 text-[9px] font-black text-white shadow-lg transition-transform hover:scale-110'
+          >
+            ■
+          </span>
+        )}
         {/* Pulsing notification dot — lit while unreviewed items exist
             (staged suggested skills, any [VERIFY] marker in the live form,
             pending Garud entries OR unread notification-inbox items — Phase
@@ -512,6 +612,52 @@ const AICopilotBar = ({
         </span>
       </button>
 
+      {/* ---- Phase 6 (Task 5) — in-flight status pill (live elapsed timer +
+           slow-buffer state + Keep Waiting / ■ Stop) beside the orb — the
+           ONLY status surface on /edit_resume, identical to /quick_craft. ---- */}
+      {garudTelemetry && (
+        <div
+          role='status'
+          aria-live='polite'
+          className={
+            'no-print fixed bottom-8 right-24 z-50 flex max-w-[62vw] flex-col gap-1.5 rounded-2xl border px-3.5 py-2.5 shadow-2xl shadow-black/50 backdrop-blur-md print:hidden sm:max-w-xs ' +
+            (garudSlow ? 'border-amber-400/50 bg-slate-900/95' : 'border-teal-400/40 bg-slate-900/95')
+          }
+        >
+          <span className='flex items-center gap-2'>
+            <span
+              className={
+                'h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 ' +
+                (garudSlow ? 'border-amber-200/40 border-t-amber-200' : 'border-teal-200/40 border-t-teal-200')
+              }
+            />
+            <span className={'text-[11px] font-bold md:text-xs ' + (garudSlow ? 'text-amber-100' : 'text-teal-100')}>
+              {garudSlow
+                ? `Slow network detected — retrying with Garud (${garudTelemetry.elapsed ?? 0}s)...`
+                : `${garudTelemetry.label || 'Garud is working…'} (${garudTelemetry.elapsed ?? 0}s)`}
+            </span>
+          </span>
+          {garudSlow && (
+            <span className='flex flex-wrap items-center gap-1.5'>
+              <button
+                type='button'
+                onClick={keepWaitingGarudRequest}
+                className='cursor-pointer rounded-full border border-amber-300/50 bg-amber-500/25 px-2.5 py-1 text-[10px] font-bold text-amber-100 transition-all hover:bg-amber-500/40'
+              >
+                ⏳ Keep Waiting
+              </button>
+              <button
+                type='button'
+                onClick={stopActiveGarudRequest}
+                className='cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[10px] font-bold text-rose-200 transition-all hover:bg-rose-500/30'
+              >
+                ■ Stop
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+
       {/* ---- Floating Garud popover panel ---- */}
       {open && (
         <div className='no-print animate-scale-in fixed bottom-24 right-6 z-50 flex max-h-[70vh] w-[92vw] max-w-md flex-col gap-3 overflow-y-auto no-scrollbar rounded-2xl border border-indigo-400/30 bg-slate-900/85 p-4 shadow-2xl shadow-black/50 backdrop-blur-md print:hidden'>
@@ -524,14 +670,9 @@ const AICopilotBar = ({
               Draft v{version}
             </span>
             <div className='ml-auto flex items-center gap-2'>
-              <button
-                type='button'
-                onClick={handleUndo}
-                disabled={!canUndo}
-                className='rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold text-white/75 transition-all duration-200 ease-out hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-40'
-              >
-                ↩ Undo
-              </button>
+              {/* Phase 6 (Task 6) — the standalone ↩ Undo button is REMOVED:
+                  undo/redo are per-bubble cascade controls inside the Garud
+                  Action History stack below. */}
               <button
                 type='button'
                 onClick={() => setOpen(false)}
@@ -592,6 +733,19 @@ const AICopilotBar = ({
               </div>
             </div>
           )}
+
+          {/* ---- Phase 6 (Task 6) — LINKED-LIST Garud action history INSIDE
+               the drawer: every completed refinement action is a bubble with
+               its own cascade Undo / Redo / delete controls (newest on top;
+               undone bubbles dim + show Redo; intermediate deletions splice
+               the chain gap-free). ---- */}
+          <GarudActionHistory
+            nodes={garudHistory.nodes}
+            onUndo={handleHistoryUndo}
+            onRedo={handleHistoryRedo}
+            onDelete={handleHistoryDelete}
+            emptyHint='Completed Garud refinements appear here as bubbles — each one carries its own Undo / Redo / delete controls.'
+          />
 
           {/* Transparency & counterfeit warning banner — visible ONLY while
               unreviewed items exist; auto-silenced with a subtle green

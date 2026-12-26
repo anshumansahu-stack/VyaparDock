@@ -26,16 +26,16 @@ import { toast } from 'react-toastify'
 import { DataContext } from '../../DataContext'
 import { REFINE_ENTRY_ENDPOINT } from '../../../../config'
 import {
-  beginGarudRequest,
-  endGarudRequest,
+  consumeGarudStopToast,
   notifyGarudFallback,
-  startJdProcessingRequest,
+  startGarudTrackedRequest,
 } from '../../../../utils/garudRequests'
 import { allowClick } from '../../../../utils/clickGuard'
-// Phase 2 (Task 2/4) — live elapsed/slow-buffer wait indicator + the shared
-// notification inbox (contract warnings become unread drawer items instead of
-// blocking yellow toast.warn popups).
-import GarudWaitIndicator from '../../../common/GarudWaitIndicator'
+// Phase 6 (Task 5) — the inline elapsed/slow-buffer overlay is GONE: the
+// in-flight status (progress ring, live counter, slow-network label, Stop)
+// lives EXCLUSIVELY in the unified floating Garud button (global telemetry
+// store). The shared notification inbox stays (contract warnings become
+// unread drawer items instead of blocking yellow toast.warn popups).
 import { pushGarudWarnings } from '../../../../utils/garudNotifications'
 
 const MAX_HISTORY = 5
@@ -75,11 +75,6 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
   const [past, setPast] = useState([]) // pre-enhancement description snapshots (≤ 5)
   const [future, setFuture] = useState([]) // undone snapshots (cleared on new enhance)
   const containerRef = useRef(null)
-  // Phase 2 (Task 2) — live elapsed-seconds / slow-network wait state for the
-  // in-flight refine request (startJdProcessingRequest onWait ticker) + the
-  // Keep Waiting / Cancel controls it exposes.
-  const [wait, setWait] = useState(null)
-  const controlsRef = useRef(null)
   // Per-INSTANCE spam-guard key (each entry's menu is its own click window) —
   // useId is the purity-safe, stable per-instance primitive.
   const guardKey = useId()
@@ -138,27 +133,26 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
     if (busyMode) return
     const entry = methods.getValues(`${formSection}.${index}`) || {}
     const previousValue = String(entry?.[fieldKey] ?? '')
+    // Phase 6 (Task 5) — CONCURRENT GUARD: while ANY Garud request is in
+    // flight the tracked helper fires the yellow "Garud is already working
+    // overtime!" warning and returns null — abort before any local state
+    // change. Otherwise the request registers in the GLOBAL telemetry store
+    // (the unified floating Garud button owns the ring / elapsed counter /
+    // slow-network label / Stop ■ from here on).
+    const tracked = startGarudTrackedRequest(
+      REFINE_ENTRY_ENDPOINT,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ section: apiSection, mode: action.id, entry }),
+      },
+      `Garud is ${action.label.toLowerCase()}ing this entry…`
+    )
+    if (!tracked) return
     setBusyMode(action.id)
     setOpen(false) // close cleanly upon selection
-    // Guardrail 1 — the shared counter locks Save/Finalize/PDF app-wide.
-    beginGarudRequest()
-    // Phase 2 (Task 2) — ADAPTIVE wait: the request runs without a hard cutoff
-    // while the indicator below shows the LIVE elapsed-seconds counter; past
-    // 20s it flips to the "Slow network detected — retrying with Garud (Ns)…"
-    // buffering state with Keep Waiting / Cancel controls.
-    setWait({ elapsed: 0, slow: false, keepWaiting: false })
     try {
-      const { promise, cancel, keepWaiting } = startJdProcessingRequest(
-        REFINE_ENTRY_ENDPOINT,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ section: apiSection, mode: action.id, entry }),
-        },
-        { onWait: setWait }
-      )
-      controlsRef.current = { cancel, keepWaiting }
-      const response = await promise
+      const response = await tracked.promise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         throw new Error(data?.detail || `Enhancement failed (HTTP ${response.status})`)
@@ -197,14 +191,13 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
       pushGarudWarnings(data?.warnings, `Garud refinement notes — ${apiSection}`)
     } catch (error) {
       if (error?.isJdCancelled) {
-        toast.info('Garud enhancement cancelled')
+        // Phase 6 (Task 5) — a floating-button Stop already toasted
+        // "Garud analysis stopped"; only a non-Stop cancel gets its own toast.
+        if (!consumeGarudStopToast()) toast.info('Garud enhancement cancelled')
       } else {
         toast.error(error?.message || 'Something went wrong while enhancing this entry.')
       }
     } finally {
-      controlsRef.current = null
-      setWait(null)
-      endGarudRequest()
       setBusyMode(null)
     }
   }
@@ -281,19 +274,10 @@ const EnhanceWithGarudMenu = ({ apiSection, formSection, fieldKey, index }) => {
         </div>
       )}
 
-      {/* Phase 2 (Task 2) — live elapsed/slow-buffer indicator anchored under
-          the trigger while the refinement is in flight (the menu itself
-          closes on selection). Renders nothing when idle. */}
-      {busyMode && (
-        <div className='no-print absolute right-0 top-full z-40 mt-2 w-80'>
-          <GarudWaitIndicator
-            wait={wait}
-            label={`Garud is ${busyAction ? busyAction.label.toLowerCase() : 'refining'} this entry…`}
-            onKeepWaiting={() => controlsRef.current?.keepWaiting?.()}
-            onCancel={() => controlsRef.current?.cancel?.()}
-          />
-        </div>
-      )}
+      {/* Phase 6 (Task 5) — the inline elapsed/slow-buffer overlay under the
+          trigger is REMOVED: the in-flight status (spinning ring around the
+          orb, live elapsed counter, slow-network label, Stop ■) lives
+          exclusively in the unified floating Garud button. */}
     </div>
   )
 }

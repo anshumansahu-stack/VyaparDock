@@ -31,11 +31,17 @@ import {
 } from '../Create_Resume/FormEntry/FEComponents/aiDraftUtils'
 
 // Plain-text report used by the share menu (WhatsApp / Email / Copy).
+// Phase 6 (Task 2) — the title line is omitted entirely when no reliable
+// job title was extracted (extractedJobTitle None → the badge is hidden on
+// the page too; the report never carries a fabricated role).
 const buildReportText = (r) => {
   const strong = [...r.matched_skills, ...r.matched_keywords].join(', ') || 'None'
   const missing = [...r.missing_skills, ...r.missing_keywords].join(', ') || 'None'
+  const title = typeof r.job_title === 'string' ? r.job_title.trim() : ''
   return [
-    `Karman-o-meter Audit Report — ${r.job_title}`,
+    title
+      ? `Karman-o-meter Audit Report — ${title}`
+      : 'Karman-o-meter Audit Report',
     `Cosine Match: ${r.scores.cosine}%`,
     `JD Coverage: ${r.scores.coverage}%`,
     `JD Skills Matched: ${r.summary_counts.matched_jd_skills}/${r.summary_counts.total_jd_skills}`,
@@ -388,7 +394,11 @@ const KarmanResultsPage = () => {
     }
   }
 
-  const reportTitle = `Karman-o-meter Audit Report — ${job_title}`
+  // Phase 6 (Task 2) — no fabricated title in the share menu when the audit
+  // could not reliably infer one (hasJobTitle stays false → badge hidden).
+  const reportTitle = job_title
+    ? `Karman-o-meter Audit Report — ${job_title}`
+    : 'Karman-o-meter Audit Report'
   const reportText = buildReportText(results)
 
   const actionBtnBase =

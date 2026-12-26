@@ -15,9 +15,14 @@ const ModeChooserModal = ({ open, onClose }) => {
 
   if (!open) return null
 
-  const go = (path) => {
+  // Phase 6 (Task 3) — the Manual Builder leg carries
+  // `state: { source: 'home_create' }` so /edit_resume can render the
+  // contextual "Load from Saved Resumes" quick-action above the live paper.
+  // The state is passed ONLY from this Homepage flow — /vault, /quick_craft
+  // and /karman_o_meter handoffs never set it.
+  const go = (path, state) => {
     onClose?.()
-    navigate(path)
+    navigate(path, state ? { state } : undefined)
   }
 
   return (
@@ -68,7 +73,7 @@ const ModeChooserModal = ({ open, onClose }) => {
           {/* Option B — Manual Builder */}
           <button
             type='button'
-            onClick={() => go('/edit_resume')}
+            onClick={() => go('/edit_resume', { source: 'home_create' })}
             className='flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-white/5 p-4 text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/10 active:scale-[0.99]'
           >
             <span className='font-[Poppins] text-base font-bold text-white'>Manual Builder</span>

@@ -29,11 +29,7 @@ const QuickCraftCanvas = ({
   overlays,
   pageCount,
   sheetWrapRef,
-  canUndo,
-  canRedo,
   onTemplateChange,
-  onUndo,
-  onRedo,
   onClear,
   onProceed,
   onSaveResume,
@@ -132,28 +128,12 @@ const QuickCraftCanvas = ({
           </div>
         </div>
 
-        {/* Row 2 — canvas controls & primary handoff */}
+        {/* Row 2 — canvas controls & primary handoff. Phase 6 (Task 6): the
+            standalone ↶ Undo / ↷ Redo toolbar buttons are REMOVED — Garud
+            action undo/redo lives as cascade controls inside the floating
+            Garud drawer's action-history bubbles (Ctrl+Z / Ctrl+Y still step
+            the manual-edit board). */}
         <div className='mt-2 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2'>
-        <button
-          type='button'
-          onClick={onUndo}
-          disabled={!canUndo}
-          title='Undo (Ctrl+Z) — last 5 canvas steps'
-          aria-label='Undo'
-          className='cursor-pointer rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-bold text-white/80 transition-all hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35'
-        >
-          ↶ Undo
-        </button>
-        <button
-          type='button'
-          onClick={onRedo}
-          disabled={!canRedo}
-          title='Redo (Ctrl+Y)'
-          aria-label='Redo'
-          className='cursor-pointer rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-bold text-white/80 transition-all hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35'
-        >
-          ↷ Redo
-        </button>
         <button
           type='button'
           onClick={() => {

@@ -9,19 +9,18 @@
 // (Phase 2), error toast, guardrail/contract warnings in the shared
 // floating-Garud notification inbox (no more toast.warn popups) and a
 // one-click "↩ Undo" restoring the pre-enhancement text.
-import { useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'react-toastify'
 import { REFINE_ENTRY_ENDPOINT } from '../../config'
 import {
-  beginGarudRequest,
-  endGarudRequest,
+  consumeGarudStopToast,
   notifyGarudFallback,
-  startJdProcessingRequest,
+  startGarudTrackedRequest,
 } from '../../utils/garudRequests'
 import { allowClick } from '../../utils/clickGuard'
-// Phase 2 (Task 2/4) — live elapsed/slow-buffer wait indicator + the shared
-// notification inbox (contract warnings become unread Garud-drawer items).
-import GarudWaitIndicator from '../common/GarudWaitIndicator'
+// Phase 6 (Task 5) — the inline elapsed/slow-buffer overlay is GONE: the
+// in-flight status lives exclusively in the unified floating Garud dock
+// (global telemetry store). The shared notification inbox stays.
 import { pushGarudWarnings } from '../../utils/garudNotifications'
 
 // The draft editor stores skill tags as ONE comma-separated string; the refine
@@ -51,32 +50,27 @@ const VaultEnhanceButton = ({ section, fieldKey, mode, label, hint, entry, onApp
   // Per-INSTANCE spam-guard key (each entry card's button is its own window) —
   // useId is the purity-safe, stable per-instance primitive.
   const guardKey = useId()
-  // Phase 2 (Task 2) — live elapsed-seconds / slow-network wait state +
-  // Keep Waiting / Cancel controls for the in-flight refine request.
-  const [wait, setWait] = useState(null)
-  const controlsRef = useRef(null)
 
   const handleEnhance = async () => {
     if (!allowClick(guardKey)) return
     if (busy) return
+    // Phase 6 (Task 5) — CONCURRENT GUARD + global telemetry: duplicates are
+    // blocked with the yellow "Garud is already working overtime!" warning
+    // (null → abort before any local state change); the in-flight status
+    // rides the unified floating Garud dock on /vault.
+    const tracked = startGarudTrackedRequest(
+      REFINE_ENTRY_ENDPOINT,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ section, mode, entry: toApiEntry(entry) }),
+      },
+      'Enhancing with Garud…'
+    )
+    if (!tracked) return
     setBusy(true)
-    // Guardrail 1 — the shared counter locks Save Vault while in flight.
-    beginGarudRequest()
-    // Phase 2 (Task 2) — ADAPTIVE wait: live elapsed counter + the progressive
-    // "Slow network detected — retrying with Garud (Ns)…" state past 20s.
-    setWait({ elapsed: 0, slow: false, keepWaiting: false })
     try {
-      const { promise, cancel, keepWaiting } = startJdProcessingRequest(
-        REFINE_ENTRY_ENDPOINT,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ section, mode, entry: toApiEntry(entry) }),
-        },
-        { onWait: setWait }
-      )
-      controlsRef.current = { cancel, keepWaiting }
-      const response = await promise
+      const response = await tracked.promise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         throw new Error(data?.detail || `Enhancement failed (HTTP ${response.status})`)
@@ -104,14 +98,13 @@ const VaultEnhanceButton = ({ section, fieldKey, mode, label, hint, entry, onApp
       pushGarudWarnings(data?.warnings, `Garud enhancement notes — ${section}`)
     } catch (error) {
       if (error?.isJdCancelled) {
-        toast.info('Garud enhancement cancelled')
+        // Phase 6 (Task 5) — a floating-dock Stop already toasted
+        // "Garud analysis stopped"; only a non-Stop cancel gets its own toast.
+        if (!consumeGarudStopToast()) toast.info('Garud enhancement cancelled')
       } else {
         toast.error(error?.message || 'Something went wrong while enhancing this entry.')
       }
     } finally {
-      controlsRef.current = null
-      setWait(null)
-      endGarudRequest()
       setBusy(false)
     }
   }
@@ -154,16 +147,9 @@ const VaultEnhanceButton = ({ section, fieldKey, mode, label, hint, entry, onApp
         )}
         {hint && <span className='text-[10px] leading-snug text-white/40'>{hint}</span>}
       </div>
-      {/* Phase 2 (Task 2) — live elapsed/slow-buffer indicator while the
-          enhancement is in flight (renders nothing idle). */}
-      {busy && (
-        <GarudWaitIndicator
-          wait={wait}
-          label='Enhancing with Garud…'
-          onKeepWaiting={() => controlsRef.current?.keepWaiting?.()}
-          onCancel={() => controlsRef.current?.cancel?.()}
-        />
-      )}
+      {/* Phase 6 (Task 5) — the inline elapsed/slow-buffer indicator is
+          REMOVED: the in-flight status lives exclusively in the unified
+          floating Garud dock. */}
     </div>
   )
 }

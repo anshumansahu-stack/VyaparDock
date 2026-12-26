@@ -25,6 +25,17 @@ import {
   useGarudNotifications,
 } from '../../utils/garudNotifications'
 import { allowClick } from '../../utils/clickGuard'
+// Phase 6 (Task 5) — the dock is now FULLY telemetry-driven: the global
+// Garud request store (utils/garudRequests.js) feeds the spinning progress
+// ring, the live elapsed-seconds counter, the slow-network retry label and
+// the new Stop (■) abort control. Every Garud trigger on /quick_craft +
+// /vault registers itself there, so this ONE floating button is the single
+// in-flight status surface — identical contract to /edit_resume's orb.
+import {
+  keepWaitingGarudRequest,
+  stopActiveGarudRequest,
+  useGarudTelemetry,
+} from '../../utils/garudRequests'
 
 const TONE_STYLES = {
   warn: 'border-amber-400/40 bg-amber-500/10 text-amber-100',
@@ -33,10 +44,6 @@ const TONE_STYLES = {
 }
 
 const FloatingGarudDock = ({
-  processing = false,
-  wait = null,
-  onKeepWaiting,
-  onCancel,
   onAutoPick = null,
   autoPickLabel = '✨ Garud AI — JD Auto-Pick',
   autoPickHint = '',
@@ -44,6 +51,9 @@ const FloatingGarudDock = ({
 }) => {
   const [open, setOpen] = useState(false)
   const { items, unreadCount } = useGarudNotifications()
+  // Phase 6 (Task 5) — global in-flight telemetry (null = idle).
+  const wait = useGarudTelemetry()
+  const processing = wait !== null
   const slow = Boolean(wait?.slow) && !wait?.keepWaiting
 
   // Opening the drawer marks the inbox read (the FAB badge silences; items
@@ -82,6 +92,25 @@ const FloatingGarudDock = ({
           />
         )}
         <span aria-hidden='true'>🦅</span>
+        {/* Phase 6 (Task 5) — Stop (■) abort badge: visible ON the orb while
+            any Garud request is in flight; one click aborts the active
+            AbortController instantly (the tracked promise rejects, the busy
+            states reset and the store toasts "Garud analysis stopped"). */}
+        {processing && (
+          <span
+            role='button'
+            tabIndex={-1}
+            aria-label='Stop Garud analysis'
+            title='Stop Garud analysis'
+            onClick={(event) => {
+              event.stopPropagation()
+              stopActiveGarudRequest()
+            }}
+            className='absolute -left-1 -top-1 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-rose-300/60 bg-rose-600 text-[9px] font-black text-white shadow-lg transition-transform hover:scale-110'
+          >
+            ■
+          </span>
+        )}
         {/* Pulsing notification dot — lit while UNREAD Garud notes exist. */}
         {unreadCount > 0 && (
           <span className='pointer-events-none absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5' aria-hidden='true'>
@@ -123,24 +152,22 @@ const FloatingGarudDock = ({
           </span>
           {slow && (
             <span className='flex flex-wrap items-center gap-1.5'>
-              {onKeepWaiting && (
-                <button
-                  type='button'
-                  onClick={onKeepWaiting}
-                  className='cursor-pointer rounded-full border border-amber-300/50 bg-amber-500/25 px-2.5 py-1 text-[10px] font-bold text-amber-100 transition-all hover:bg-amber-500/40'
-                >
-                  ⏳ Keep Waiting
-                </button>
-              )}
-              {onCancel && (
-                <button
-                  type='button'
-                  onClick={onCancel}
-                  className='cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[10px] font-bold text-rose-200 transition-all hover:bg-rose-500/30'
-                >
-                  ✕ Cancel
-                </button>
-              )}
+              <button
+                type='button'
+                onClick={keepWaitingGarudRequest}
+                className='cursor-pointer rounded-full border border-amber-300/50 bg-amber-500/25 px-2.5 py-1 text-[10px] font-bold text-amber-100 transition-all hover:bg-amber-500/40'
+              >
+                ⏳ Keep Waiting
+              </button>
+              {/* Phase 6 (Task 5) — the Stop (■) abort control on the status
+                  pill (the same orb badge aborts the active request). */}
+              <button
+                type='button'
+                onClick={stopActiveGarudRequest}
+                className='cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[10px] font-bold text-rose-200 transition-all hover:bg-rose-500/30'
+              >
+                ■ Stop
+              </button>
             </span>
           )}
         </div>

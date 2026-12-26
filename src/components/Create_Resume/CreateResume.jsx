@@ -29,6 +29,9 @@ import {
   setActiveResume,
   useActiveResume,
 } from '../Vault/activeResumeStore'
+// Phase 6 (Task 3) — the contextual "Load from Saved Resumes" quick-action
+// above the live paper reads the user's Vault Resume Storage buckets.
+import { useAuth } from '../Auth/AuthContext'
 // Phase 5 (Task 4) — the /view_resume action bar's "Apply to Saved Job ▾"
 // shortcut (Vault Saved Jobs picker + the Mark Applied tracking toast with
 // the active resume's provenance).
@@ -396,6 +399,46 @@ const CreateResume = () => {
   })// Default values loaded from recent cached data
 
   const { formState: { isDirty } } = methods; // or useForm()
+
+  // --- Phase 6 (Task 3) — context-aware "Load from Saved Resumes" -----------
+  // Rendered ONLY for Homepage Create Resume → Manual Builder arrivals
+  // (router state { source: 'home_create' } — set exclusively by Home's
+  // ModeChooserModal; /vault, /quick_craft and /karman_o_meter handoffs
+  // never pass it), ONLY while the user has typed/modified NOTHING yet
+  // (isDirty false + no load performed), and ONLY when the Vault actually
+  // holds saved resumes. The moment the user types or modifies any field
+  // (isDirty flips) — or loads one — the pill hides itself automatically.
+  const { vault } = useAuth()
+  const savedResumes = Array.isArray(vault?.savedResumes) ? vault.savedResumes : []
+  const [savedResumePickerOpen, setSavedResumePickerOpen] = useState(false)
+  const [savedResumeLoaded, setSavedResumeLoaded] = useState(false)
+  const showSavedResumePill =
+    !location.pathname.endsWith('/view_form') &&
+    location.state?.source === 'home_create' &&
+    !isDirty &&
+    !savedResumeLoaded &&
+    savedResumes.length > 0
+
+  // Hydrate the picked saved resume through the SAME shared ingestion as the
+  // Vault "Load into Editor →" handoff (snapshot validation, aiStatus
+  // pre-accept, template + atomic resumeId session, explicit error toast on
+  // an empty/corrupt payload) — then reset the form onto the hydrated draft.
+  const loadSavedResumeFromPicker = (resume) => {
+    const snapshot = resume?.resumeData || resume?.data || resume?.draft
+    if (!snapshot || typeof snapshot !== 'object' || Object.keys(snapshot).length === 0) {
+      toast.error('This saved resume has no snapshot data — it cannot be loaded.')
+      return
+    }
+    const hydrated = ingestResumePayload({
+      ...resume,
+      draft: snapshot,
+      source: 'saved-resume',
+    })
+    if (!hydrated) return
+    methods.reset(hydrated)
+    setSavedResumePickerOpen(false)
+    setSavedResumeLoaded(true)
+  }
 
   // useCallback-stable (both deps are stable: the RHF methods object + the
   // useCallback'd pool updater) so downstream consumers (the DataContext's
@@ -1167,7 +1210,47 @@ const CreateResume = () => {
           ) : (
             <>
               <FormEntry></FormEntry>
-              <PagePreview></PagePreview>
+              {/* Phase 6 (Task 3) — the contextual "Load from Saved Resumes"
+                  quick-action sits directly ABOVE the live A4 paper (PagePreview
+                  topSlot). It renders ONLY for Homepage Create Resume → Manual
+                  Builder arrivals ({ source: 'home_create' }), hides the moment
+                  the user types/modifies any field (isDirty) or loads one, and
+                  hydrates the picked resumeId + JSON payload into the editor. */}
+              <PagePreview
+                topSlot={
+                  showSavedResumePill ? (
+                    <div className='relative mb-2 flex shrink-0 justify-center'>
+                      <button
+                        type='button'
+                        onClick={() => setSavedResumePickerOpen((prev) => !prev)}
+                        aria-expanded={savedResumePickerOpen}
+                        className='inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-indigo-300/40 bg-indigo-500/15 px-3 py-1 text-[11px] font-bold text-indigo-100 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-indigo-500/30 hover:text-white'
+                      >
+                        📂 Load from Saved Resumes {savedResumePickerOpen ? '▴' : '▾'}
+                      </button>
+                      {savedResumePickerOpen && (
+                        <div className='animate-scale-in absolute top-full z-30 mt-1 w-72 max-w-[85vw] overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-md'>
+                          {savedResumes.map((resume) => (
+                            <button
+                              key={String(resume?.id || resume?.title || resume?.label)}
+                              type='button'
+                              onClick={() => loadSavedResumeFromPicker(resume)}
+                              className='flex w-full cursor-pointer flex-col gap-0.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/10'
+                            >
+                              <span className='block truncate text-xs font-bold text-white'>
+                                {resume?.title || resume?.label || 'Untitled resume'}
+                              </span>
+                              <span className='block text-[10px] text-white/45'>
+                                Vault saved resume · {resume?.template || 'classic'} template
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : null
+                }
+              />
             </>
           )}
         </div>

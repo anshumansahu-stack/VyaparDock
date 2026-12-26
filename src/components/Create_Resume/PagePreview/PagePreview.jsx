@@ -21,7 +21,7 @@ import { DataContext } from '../DataContext'
 // @96dpi), so the overflow count is ceil(scrollHeight ÷ that page height).
 const A4_PAGE_RATIO = 1123 / 794
 
-const PagePreview = () => {
+const PagePreview = ({ topSlot = null }) => {
   const location = useLocation()
   const { liveData, selectedTemplate } = useContext(DataContext) || {}
   const sheetWrapRef = useRef(null)
@@ -59,6 +59,10 @@ const PagePreview = () => {
   const overflow = pageCount > 1
   return (
     <div className="no-print w-full lg:w-1/2 lg:h-full min-h-0 flex flex-col bg-slate-900/50 backdrop-blur-sm border border-slate-700/50 rounded-2xl p-4 shadow-2xl">
+      {/* ---- Phase 6 (Task 3) — optional contextual slot directly above the
+           live A4 paper: the /edit_resume "Load from Saved Resumes"
+           quick-action pill (home_create arrivals only). null = nothing. ---- */}
+      {topSlot}
       {/* ---- Top Page-Count & Overflow Indicator (Subphase 2E) ---- */}
       <div className="flex shrink-0 items-center justify-center" role="status" aria-live="polite">
         <span

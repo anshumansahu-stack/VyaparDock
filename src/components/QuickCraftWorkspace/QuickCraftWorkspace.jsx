@@ -50,6 +50,15 @@ import QuickCraftPalette from './QuickCraftPalette'
 // inbox store (auto-pick results ride it instead of blocking toasts).
 import FloatingGarudDock from '../common/FloatingGarudDock'
 import { pushGarudNotification } from '../../utils/garudNotifications'
+// Phase 6 (Task 6) — the linked-list Garud action history (auto-pick batches
+// as doubly-linked state nodes with cascade Undo/Redo + bubble deletion,
+// rendered inside the floating Garud drawer).
+import GarudActionHistory from '../common/GarudActionHistory'
+import {
+  GARUD_HISTORY_DEFAULT_LIMIT,
+  createHistoryNode,
+  useGarudHistory,
+} from '../../utils/garudHistory'
 
 const PAGE_CLASS =
   'min-h-[calc(100vh-5rem)] w-full bg-gradient-to-br from-[#0f2027] via-[#203a43] to-[#2c5364]'
@@ -78,7 +87,10 @@ const QuickCraftWorkspace = () => {
   // (Purification) carries the manual editor edits that survive round trips:
   // edits (placed-entry content replacements), added (editor-created entries)
   // and the personal-details override.
-  const [{ canvas, past, future, overlays }, setBoard] = useState(() => ({
+  // Phase 6 (Task 6) — `past`/`future` are no longer destructured here (the
+  // standalone toolbar Undo/Redo flags are gone); the manual board still
+  // carries them internally for Ctrl+Z / Ctrl+Y via the setBoard updaters.
+  const [{ canvas, overlays }, setBoard] = useState(() => ({
     canvas: emptyCanvas(),
     past: [],
     future: [],
@@ -86,28 +98,48 @@ const QuickCraftWorkspace = () => {
   }))
   const [template, setTemplate] = useState('classic')
   const [garudOpen, setGarudOpen] = useState(false)
-  // FINAL v2.1 — in-flight auto-select flag: while a JD is being processed the
-  // FLOATING Garud dock (Phase 2 Task 3) carries the progress ring + status
-  // pill and every Garud re-entry point is locked until the selection
-  // populates the canvas.
+  // FINAL v2.1 — in-flight auto-select flag: while a JD is being processed
+  // every Garud re-entry point + Save/Proceed/Clear stay locked until the
+  // selection populates the canvas. Phase 6 (Task 5) — the RING / elapsed
+  // counter / slow-network label / Stop ■ are no longer driven from here:
+  // the floating dock reads the GLOBAL telemetry store (the modal's tracked
+  // request registers itself there); this flag is the lock signal only.
   const [garudProcessing, setGarudProcessing] = useState(false)
-  // Purification (Task 3) — adaptive wait state for the in-flight Garud JD
-  // request: the modal owns the request (startJdProcessingRequest) and reports
-  // { elapsed, slow, keepWaiting } every second; the floating dock renders the
-  // live counter ring/pill + Keep Waiting / Cancel controls after 20s.
-  const [garudWait, setGarudWait] = useState(null)
-  const garudControlsRef = useRef(null)
   const openGarudModal = () => {
     if (garudProcessing) return
     setGarudOpen(true)
   }
-  const handleGarudWait = useCallback((waitInfo) => setGarudWait(waitInfo), [])
   const handleGarudProcessing = useCallback((processing) => {
     setGarudProcessing(processing)
-    if (!processing) setGarudWait(null)
   }, [])
-  const handleKeepWaiting = useCallback(() => garudControlsRef.current?.keepWaiting?.(), [])
-  const handleCancelGarud = useCallback(() => garudControlsRef.current?.cancel?.(), [])
+  // Phase 6 (Task 6) — LINKED-LIST Garud action history: every completed JD
+  // auto-pick batch is ONE doubly-linked state node ({ canvas, overlays }
+  // before/after snapshots) rendered as a bubble INSIDE the floating Garud
+  // drawer with cascade Undo / Redo / delete controls (the standalone
+  // toolbar ↶/↷ buttons are GONE — Ctrl+Z still steps the manual-edit board).
+  const garudHistory = useGarudHistory(GARUD_HISTORY_DEFAULT_LIMIT)
+  const { append: appendGarudHistory } = garudHistory
+  // Restore a history node's state onto the canvas board (history moves
+  // re-baseline the manual board — the Garud chain owns undo from here).
+  const restoreHistoryState = useCallback((state) => {
+    if (!state || !state.canvas) return
+    setBoard({ canvas: state.canvas, past: [], future: [], overlays: state.overlays || emptyOverlays() })
+  }, [])
+  const handleHistoryUndo = useCallback((index) => {
+    const state = garudHistory.undoAt(index)
+    restoreHistoryState(state)
+    toast.info('Garud action undone')
+  }, [garudHistory, restoreHistoryState])
+  const handleHistoryRedo = useCallback((index) => {
+    const state = garudHistory.redoAt(index)
+    restoreHistoryState(state)
+    toast.success('Garud action re-applied')
+  }, [garudHistory, restoreHistoryState])
+  const handleHistoryDelete = useCallback((index) => {
+    const { state } = garudHistory.deleteAt(index)
+    restoreHistoryState(state)
+    toast.info('History bubble deleted')
+  }, [garudHistory, restoreHistoryState])
   const [highlightMissing, setHighlightMissing] = useState(false)
   const [pageCount, setPageCount] = useState(1)
   const sheetWrapRef = useRef(null)
@@ -413,7 +445,19 @@ const QuickCraftWorkspace = () => {
         tone: 'warn',
       })
     }
-    if (added) commit(next)
+    if (added) {
+      // Phase 6 (Task 6) — the completed batch becomes ONE doubly-linked
+      // history node ({ canvas, overlays } before/after) rendered as a
+      // cascade-undoable bubble inside the floating Garud drawer.
+      appendGarudHistory(
+        createHistoryNode({
+          label: 'Garud JD Auto-Pick',
+          beforeState: { canvas, overlays },
+          afterState: { canvas: next, overlays },
+        })
+      )
+      commit(next)
+    }
     // FINAL v2.1 — the ONE tiny confirmation toast (the giant matchSummary
     // paragraph toast is gone from the modal; the populated canvas speaks for
     // itself). Phase 2 (Task 3) — the skip/gate notes ride the drawer inbox.
@@ -425,7 +469,7 @@ const QuickCraftWorkspace = () => {
         tone: 'info',
       })
     }
-  }, [canvas, allById, commit])
+  }, [canvas, overlays, allById, commit, appendGarudHistory])
 
   const clearCanvas = () => {
     // Guardrail: locked while Garud AI is processing a JD.
@@ -571,8 +615,9 @@ const QuickCraftWorkspace = () => {
     )
   }
 
-  const canUndo = past.length > 0
-  const canRedo = future.length > 0
+  // Phase 6 (Task 6) — the standalone canUndo/canRedo toolbar flags are GONE:
+  // undo/redo now live as cascade controls INSIDE the floating Garud drawer's
+  // action-history bubbles (Ctrl+Z / Ctrl+Y still step the manual board).
 
   // --- Split-screen workspace: 1/3 palette + 2/3 canvas ---
   // FINAL v2.1 — viewport-fitted layout: on desktop the whole workspace locks
@@ -613,11 +658,7 @@ const QuickCraftWorkspace = () => {
             overlays={overlays}
             pageCount={pageCount}
             sheetWrapRef={sheetWrapRef}
-            canUndo={canUndo}
-            canRedo={canRedo}
             onTemplateChange={setTemplate}
-            onUndo={undo}
-            onRedo={redo}
             onClear={clearCanvas}
             onProceed={handleProceed}
             onSaveResume={handleSaveResume}
@@ -638,13 +679,21 @@ const QuickCraftWorkspace = () => {
           state with Keep Waiting / Cancel past 20s); the drawer hosts the
           JD Auto-Pick trigger + the unread notification inbox. */}
       <FloatingGarudDock
-        processing={garudProcessing}
-        wait={garudWait}
-        onKeepWaiting={handleKeepWaiting}
-        onCancel={handleCancelGarud}
         onAutoPick={openGarudModal}
         autoPickHint='Paste a JD (or pick a saved one) — Garud fills your canvas with the best-matching vault entries.'
-      />
+      >
+        {/* Phase 6 (Task 6) — the linked-list Garud action history INSIDE the
+            drawer: every completed JD auto-pick batch is a bubble with its
+            own cascade Undo / Redo / delete controls (newest on top; undone
+            bubbles dim + show Redo). */}
+        <GarudActionHistory
+          nodes={garudHistory.nodes}
+          onUndo={handleHistoryUndo}
+          onRedo={handleHistoryRedo}
+          onDelete={handleHistoryDelete}
+          emptyHint='Completed Garud JD auto-picks appear here as bubbles — each one carries its own Undo / Redo / delete controls.'
+        />
+      </FloatingGarudDock>
 
       {/* ✨ Garud JD Auto-Pick modal (auto-opens once on entry; re-openable
           from the floating Garud dock — Phase 2 Task 3). */}
@@ -655,8 +704,6 @@ const QuickCraftWorkspace = () => {
         currentCanvasIds={currentCanvasIds(canvas)}
         onApply={applyGarudSelection}
         onProcessingChange={handleGarudProcessing}
-        onWaitState={handleGarudWait}
-        controlsRef={garudControlsRef}
         savedJDs={savedJDs}
         initialJD={initialJD}
       />

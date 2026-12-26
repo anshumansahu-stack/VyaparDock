@@ -23,9 +23,10 @@ import { useAuth } from '../Auth/AuthContext'
 import { QUICKCRAFT_AUTOSELECT_ENDPOINT, VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import {
+  consumeGarudStopToast,
   notifyGarudFallback,
   sanitizeUpstreamDetail,
-  startJdProcessingRequest,
+  startGarudTrackedRequest,
 } from '../../utils/garudRequests'
 // Phase 2 (Task 3) — the auto-pick result notes (guardrail warnings incl. the
 // blank-section / minimum-backfill notes, fallback flags) ride the floating
@@ -60,8 +61,6 @@ const GarudAutoSelectModal = ({
   currentCanvasIds,
   onApply,
   onProcessingChange,
-  onWaitState,
-  controlsRef,
   savedJDs = [],
   initialJD = '',
 }) => {
@@ -133,33 +132,32 @@ const GarudAutoSelectModal = ({
       setError('Paste the target job description first.')
       return
     }
+    // Phase 6 (Task 5) — CONCURRENT GUARD + global telemetry: while ANY Garud
+    // request is in flight the tracked helper fires the yellow "Garud is
+    // already working overtime!" warning and returns null — abort before any
+    // local state change. Otherwise the request registers in the GLOBAL
+    // telemetry store: the unified floating Garud dock owns the ring /
+    // elapsed counter / slow-network label / Stop ■ from here on.
+    const tracked = startGarudTrackedRequest(
+      QUICKCRAFT_AUTOSELECT_ENDPOINT,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ jobDescription: jd, currentCanvasIds, vault }),
+      },
+      'Processing JD with Garud AI…'
+    )
+    if (!tracked) return
     setLoading(true)
     setError('')
-    // FINAL v2.1 — LOCK IN and CLOSE the modal immediately: the in-flight
-    // status moves to the left column's top Garud AI bubble (the workspace's
-    // garudProcessing state — spinner + "Processing JD with Garud AI...") and
-    // stays there until the selection populates the canvas.
+    // FINAL v2.1 — LOCK IN and CLOSE the modal immediately; the workspace's
+    // garudProcessing lock (Save / Proceed / Clear) rides onProcessingChange.
     onProcessingChange?.(true)
     onClose?.()
     setJobDescription('')
     try {
-      // Purification (Task 3) — ADAPTIVE wait: no hard 35s cutoff. The request
-      // runs while the workspace's Garud card shows a live elapsed timer and,
-      // past 20s, "Slow network detected" + Keep Waiting / Cancel controls
-      // (the modal is already closed — the in-flight state lives there).
-      // A generous 150s safety backstop still aborts a genuinely dead request.
-      const { promise, cancel, keepWaiting } = startJdProcessingRequest(
-        QUICKCRAFT_AUTOSELECT_ENDPOINT,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ jobDescription: jd, currentCanvasIds, vault }),
-        },
-        { onWait: onWaitState }
-      )
-      if (controlsRef) controlsRef.current = { cancel, keepWaiting }
-      const response = await promise
+      const response = await tracked.promise
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         // Purification — raw gateway/HTML error strings must NEVER leak into
@@ -190,14 +188,14 @@ const GarudAutoSelectModal = ({
     } catch (fetchError) {
       // The modal is already closed — the outcome rides the workspace toasts.
       if (fetchError?.isJdCancelled) {
-        toast.info('Garud auto-select cancelled')
+        // Phase 6 (Task 5) — a floating-dock Stop already toasted
+        // "Garud analysis stopped"; only a non-Stop cancel gets its own toast.
+        if (!consumeGarudStopToast()) toast.info('Garud auto-select cancelled')
       } else {
         toast.error(fetchError?.message || 'Garud auto-select failed')
       }
       console.error('[QuickCraft] Garud auto-select failed:', fetchError)
     } finally {
-      if (controlsRef) controlsRef.current = null
-      onWaitState?.(null)
       onProcessingChange?.(false)
       setLoading(false)
     }

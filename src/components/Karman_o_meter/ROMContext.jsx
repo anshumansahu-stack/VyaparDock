@@ -43,7 +43,11 @@ const emptyDiagnostic = () => ({
   matched_keywords: [],
   missing_keywords: [],
   summary_counts: { ...DEFAULT_SUMMARY_COUNTS },
-  job_title: 'Target Role',
+  // Phase 6 (Task 2) — a BLANK job title means "no reliable title inferred"
+  // (the backend's extractedJobTitle is None) — the results page HIDES the
+  // Target Role badge instead of showing a fabricated 'Target Role'/'Data
+  // Analyst' fallback.
+  job_title: '',
   extracted_resume_text: '',
   job_description: '',
 });
@@ -62,8 +66,13 @@ export const normalizeDiagnostic = (raw, extras = {}) => {
   if (!raw || typeof raw !== 'object') return emptyDiagnostic();
 
   const scores = raw.scores && typeof raw.scores === 'object' ? raw.scores : {};
+  // Phase 6 (Task 2) — no more 'Target Role' string fallback: an empty title
+  // means the backend could not reliably infer one (extractedJobTitle None),
+  // and the results page hides the badge cleanly. A title loaded from Saved
+  // Jobs / JD Storage rides the composed JD's first line through the
+  // backend's deterministic extraction.
   const jobTitle =
-    typeof raw.job_title === 'string' && raw.job_title.trim() ? raw.job_title : 'Target Role';
+    typeof raw.job_title === 'string' && raw.job_title.trim() ? raw.job_title : '';
 
   return {
     ...raw, // preserve auxiliary fields (e.g. analyzed_at) verbatim

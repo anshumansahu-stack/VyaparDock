@@ -162,6 +162,120 @@ export const sanitizeUpstreamDetail = (
 }
 
 // ---------------------------------------------------------------------------
+// Phase 6 (Task 5) — UNIFIED FLOATING-BUTTON TELEMETRY + CONCURRENT-CALL
+// GUARD + STOP (■).
+//
+// Every Garud AI trigger on /edit_resume, /quick_craft and /vault now rides
+// startGarudTrackedRequest(): the request registers itself in this GLOBAL
+// telemetry store, and the ONLY status surface is the unified floating Garud
+// button (FloatingGarudDock on /quick_craft + /vault, AICopilotBar's orb on
+// /edit_resume) — spinning progress ring, live elapsed-seconds counter,
+// slow-network retry label and the ■ Stop button. The inline per-field
+// overlays ("Garud is refining this entry… (5s)") are GONE.
+//
+//   • Concurrent guard — a second trigger while ANY Garud request is in
+//     flight is blocked immediately with the yellow warning toast
+//     "Garud is already working overtime!" (startGarudTrackedRequest
+//     returns null; the caller aborts cleanly).
+//   • Stop (■) — stopActiveGarudRequest() aborts the active AbortController
+//     instantly, the tracked promise rejects with JdProcessingCancelledError
+//     (the caller's finally resets its busy state), the global store clears
+//     and ONE subtle "Garud analysis stopped" toast fires. Callers use
+//     consumeGarudStopToast() to suppress their own cancel toast so only
+//     the store's message is shown.
+// ---------------------------------------------------------------------------
+
+export const GARUD_OVERTIME_TOAST = 'Garud is already working overtime!'
+export const GARUD_STOPPED_TOAST = 'Garud analysis stopped'
+
+let activeGarud = null // { cancel, keepWaiting, label } | null
+let telemetrySnapshot = null // { label, elapsed, slow, keepWaiting } | null
+let stopToastShown = false
+const telemetryListeners = new Set()
+
+const emitTelemetry = () => {
+  telemetryListeners.forEach((listener) => listener())
+}
+
+const subscribeTelemetry = (listener) => {
+  telemetryListeners.add(listener)
+  return () => telemetryListeners.delete(listener)
+}
+
+const getTelemetrySnapshot = () => telemetrySnapshot
+
+/** True while ANY tracked Garud request is in flight (module-level check). */
+export const isGarudBusy = () => activeGarud !== null
+
+/** Reactive in-flight telemetry for the floating Garud buttons (null = idle). */
+export const useGarudTelemetry = () =>
+  useSyncExternalStore(subscribeTelemetry, getTelemetrySnapshot, getTelemetrySnapshot)
+
+/**
+ * Start a Garud AI request with GLOBAL telemetry + the concurrent-call guard.
+ * Returns { promise, keepWaiting } — or null when another Garud request is
+ * already in flight (the yellow "Garud is already working overtime!" warning
+ * has already fired; the caller must abort its own local busy state).
+ * The shared counter (begin/endGarudRequest) brackets the request so the
+ * Save/Finalize/PDF guardrails keep working app-wide, and the promise
+ * AUTO-CLEARS the store (ring/counter/Stop) in a finally.
+ */
+export const startGarudTrackedRequest = (url, options = {}, label = 'Garud is working…') => {
+  if (activeGarud) {
+    toast.warn(GARUD_OVERTIME_TOAST, { toastId: 'garud-overtime', autoClose: 2500 })
+    return null
+  }
+  const { promise, cancel, keepWaiting } = startJdProcessingRequest(url, options, {
+    onWait: (waitState) => {
+      telemetrySnapshot = { label, ...waitState }
+      emitTelemetry()
+    },
+  })
+  activeGarud = { cancel, keepWaiting, label }
+  beginGarudRequest()
+  telemetrySnapshot = { label, elapsed: 0, slow: false, keepWaiting: false }
+  emitTelemetry()
+  const finished = promise.finally(() => {
+    activeGarud = null
+    telemetrySnapshot = null
+    emitTelemetry()
+    endGarudRequest()
+  })
+  return { promise: finished, keepWaiting }
+}
+
+/** Dismiss the slow-network warning + the 150s safety backstop (dock pill). */
+export const keepWaitingGarudRequest = () => {
+  if (!activeGarud) return
+  activeGarud.keepWaiting?.()
+}
+
+/**
+ * Abort the active Garud request from the floating button's Stop (■): the
+ * AbortController fires immediately, the store resets cleanly and ONE subtle
+ * "Garud analysis stopped" toast fires. Returns false when nothing is in
+ * flight.
+ */
+export const stopActiveGarudRequest = () => {
+  if (!activeGarud) return false
+  stopToastShown = true
+  activeGarud.cancel()
+  toast.info(GARUD_STOPPED_TOAST, { toastId: 'garud-stopped', autoClose: 2500 })
+  return true
+}
+
+/**
+ * Call-site catch helper: TRUE when the current rejection came from a
+ * floating-button Stop (the store already toasted "Garud analysis stopped" —
+ * the call site must NOT add its own "cancelled" toast). Consumed once.
+ */
+export const consumeGarudStopToast = () => {
+  const shown = stopToastShown
+  stopToastShown = false
+  return shown
+}
+
+// ---------------------------------------------------------------------------
 // Phase 2 — the SUBTLE fallback-status toast (shared by EVERY Garud AI
 // trigger: Enhance CV, Enhance One-Liner, the Vault enhance buttons, project
 // ingestion and QuickCraft auto-pick). Every generative endpoint answers

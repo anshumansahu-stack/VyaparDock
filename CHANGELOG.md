@@ -1,3 +1,40 @@
+[2026-12-26] - Frontend: Phase 6 (Final Polish) — Vector-Print Hardening, Dynamic Target Role, Home-Arrival Saved-Resumes Picker, Executive Minimal Skills Unification, Unified Floating-Garud Telemetry + Concurrent Guard + Stop ■, Linked-List Action History with Cascade Undo/Redo
+
+• Files Deleted:
+	• None
+• Files Created:
+	• src/utils/garudHistory.js
+	• src/components/common/GarudActionHistory.jsx
+• Files Modified:
+	• src/index.css
+	• src/utils/garudRequests.js
+	• src/components/common/FloatingGarudDock.jsx
+	• src/components/common/OneLineDescriptionBox.jsx
+	• src/components/Create_Resume/CreateResume.jsx
+	• src/components/Create_Resume/PagePreview/PagePreview.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/AICopilotBar.jsx
+	• src/components/Create_Resume/FormEntry/FEComponents/EnhanceWithGarudMenu.jsx
+	• src/components/Create_Resume/PagePreview/PageComponent/TechnicalSkills/SkillComps/SkillBlock.jsx
+	• src/components/Create_Resume/PagePreview/PageComponent/TechnicalSkills/SkillComps/SkillBlock/Skills.jsx
+	• src/components/Create_Resume/PagePreview/PageComponent/TechnicalSkills/SkillComps/SkillBlock/NameOfCategory.jsx
+	• src/components/Karman_o_meter/ROMContext.jsx
+	• src/components/Karman_o_meter/KarmanResultsPage.jsx
+	• src/components/Home/ModeChooserModal.jsx
+	• src/components/Vault/VaultEnhanceButton.jsx
+	• src/components/Vault/ProjectIngestPanel.jsx
+	• src/components/QuickCraftWorkspace/QuickCraftWorkspace.jsx
+	• src/components/QuickCraftWorkspace/QuickCraftCanvas.jsx
+	• src/components/QuickCraftWorkspace/GarudAutoSelectModal.jsx
+	• CHANGELOG.md
+• Changes Made:
+	• **Task 1 — 100% vector-text PDFs (index.css):** the native `window.print()` pipeline stays the ONLY export path (zero html2canvas/html2pdf in src — confirmed). `@media print` gained a universal `transform: none !important; filter: none !important; backdrop-filter: none !important` kill (plus the existing box-shadow/animation kills) and the `.papertoprint` A4 container now prints explicitly UNSCALED and FILTER-FREE — a stray ancestor transform/filter can force Chromium to rasterize the print subtree into a flattened bitmap, the exact failure mode that breaks ATS parsing. `@page { size: A4; margin: 0mm }`, the border-box 10mm/12mm sheet padding and `print-color-adjust: exact` are unchanged — every heading, bullet, skill tag and hyperlink exports as true selectable, searchable vector text.
+	• **Task 2 — dynamic Target Role (ROMContext.jsx + KarmanResultsPage.jsx):** the fake `'Target Role'` string fallbacks are GONE (emptyDiagnostic + normalizeDiagnostic now blank) — the results page's Target Role badge renders ONLY when the backend returns a real title (its `hasJobTitle` gate already hides it on None), and the share-menu report title/line omit the role entirely when none was inferred. Titles loaded from Saved Jobs / JD Storage ride the composed JD's first line through the backend's deterministic extraction (see the backend CHANGELOG — `extractedJobTitle`).
+	• **Task 3 — "Load from Saved Resumes" quick-action (ModeChooserModal.jsx + PagePreview.jsx + CreateResume.jsx):** Home's Create Resume → Manual Builder leg now navigates with `state: { source: 'home_create' }` (ONLY this flow — /vault, /quick_craft and /karman_o_meter handoffs never pass it). PagePreview gained a `topSlot` prop directly above the live A4 paper; CreateResume renders a subtle 📂 pill + compact picker there for home_create arrivals holding Vault saved resumes. Selecting a resume hydrates the resumeId + canonical JSON through the SAME shared ingestion as the Vault "Load into Editor →" handoff (snapshot validation, aiStatus pre-accept, template + atomic resumeId session); the pill hides the moment `isDirty` flips (any typed/modified field) or a load completes.
+	• **Task 4 — Executive Minimal skills typography (SkillBlock/Skills/NameOfCategory.jsx):** under `minimal`, Technical Skills rows render as ONE continuous inline-wrapping paragraph ("Category: skill1, skill2, …") in the shared TextFieldContainer body scale with `leading-relaxed` — the EXACT voice of the Experience body bullets (IBM Plex Sans inherited from the template root, no hanging indent, no bold nowrap label column). The hardcoded `font-[Inter,…]` classes on non-classic templates are removed (Modern Teal still resolves Inter via its template root; Minimal resolves IBM Plex Sans), and `leading-relaxed` aligns the classic/modern rows too. Classic Serif + Modern Teal layouts are untouched.
+	• **Task 5 — unified floating-Garud telemetry + concurrent guard + Stop ■ (garudRequests.js + 8 call sites):** NEW global telemetry store — `startGarudTrackedRequest(url, options, label)` registers the request (AbortController + adaptive wait + shared counter) and returns null when ANY Garud request is already in flight, firing the yellow **"Garud is already working overtime!"** warning toast instantly. `stopActiveGarudRequest()` aborts the active controller, resets the store and toasts the subtle **"Garud analysis stopped"**; `useGarudTelemetry()` feeds the floating buttons. The spinning progress ring, live elapsed-seconds counter, slow-network retry label and Keep Waiting / ■ Stop controls now live EXCLUSIVELY in the unified floating Garud button — FloatingGarudDock (/quick_craft + /vault, now fully telemetry-driven with a ■ badge on the orb) and AICopilotBar's orb (/edit_resume — identical ring/pill/Stop contract). ALL inline overlays removed: EnhanceWithGarudMenu ("Garud is [mode] this entry… (5s)"), OneLineDescriptionBox, VaultEnhanceButton, ProjectIngestPanel and the QuickCraft modal's local wait plumbing (refine / one-liner / vault-enhance / README-ingest / auto-pick / refine-draft triggers all ride the tracked request; Stop-aware catches via `consumeGarudStopToast`).
+	• **Task 6 — linked-list Garud action history (garudHistory.js + GarudActionHistory.jsx + AICopilotBar + QuickCraftWorkspace/Canvas):** NEW pure-logic stack — every completed Garud action (single-field refinements in /edit_resume, JD auto-pick batches in /quick_craft) is a doubly-linked node `{ id, label, timestamp, beforeState, afterState, status: "applied" | "undone" }`, capped at `maxHistoryLimit` (default 10, clamped to the 20-bubble premium ceiling — oldest evicted cleanly). **Cascade Undo** on bubble i reverts to its beforeState and marks i + all newer bubbles undone (dimmed, showing Redo); **Cascade Redo** on undone bubble j restores its afterState and re-applies j + every older undone bubble; **bubble deletion** splices the chain gap-free (`next.beforeState = prev.afterState` for intermediate deletions; topmost deletion keeps the new topmost afterState; bottommost keeps the earliest baseline). The standalone ↶/↷ toolbar buttons are REMOVED (QuickCraftCanvas row 2 + AICopilotBar header — Ctrl+Z/Ctrl+Y still step the manual board); the shared GarudActionHistory bubble stack (newest-first, per-bubble ↶ Undo / ↷ Redo / 🗑) renders INSIDE both floating drawers. Approve & Finalize clears the /edit_resume stack.
+	• **Verification:** `npm run build` exit 0 (only the pre-existing >500 kB chunk advisory) · `npx eslint` on ALL 20 modified/created source files exit 0 (zero errors, zero warnings) · backend `pipeline/test.py` Steps 1–29 exit 0 in vyapardock_env (new Step 29 covers extractedJobTitle on multi-track JDs + the clean None fallback — see the backend CHANGELOG).
+
 [2026-12-26] - Frontend: Phase 5 (Final Polish) — Resume Provenance Tracking, "Apply to Saved Job ▾" Shortcuts on /view_resume & /karman_o_meter & the Applied Resume Badge
 
 • Files Deleted:
