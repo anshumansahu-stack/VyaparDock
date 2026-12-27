@@ -78,8 +78,11 @@ const PERSONAL_DETAILS = {
   currOrg: 'NIT Warangal',
   phone: '+91-8260878904',
   altphone: '+91-7539012267',
-  email: 'odysseusnitw753@gmail.com',
-  organisationalEmail: 'odysseusnitw753@example.com',
+  // Milestone 7 hygiene — obviously-fictional placeholder emails (the seed's
+  // former values were the maintainer's real personal addresses; any
+  // regex-valid string works for the stress-test seeder).
+  email: 'demo.stress.tester@example.com',
+  organisationalEmail: 'demo.stress.tester@demo.example.com',
   github: 'https://github.com/anshumansahu-stack',
   linkedin: 'https://www.linkedin.com/in/anshuman-sahu-a9799b2b4/',
   city: 'Jeypore',

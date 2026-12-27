@@ -577,13 +577,16 @@ const KarmanResultsPage = () => {
           </button>
         </div>
 
-        {/* Phase 0 — privacy assurance (mirrors the /karman_o_meter input page). */}
+        {/* Phase 7 — privacy assurance (mirrors the /karman_o_meter input page):
+            the EXACT truth — stateless audits never persist the uploaded file,
+            while anything explicitly saved to the Vault lives under the user's
+            Google account and is fully deletable. */}
         <p
           className='animate-fade-in-up text-center text-[11px] text-white/40'
           style={{ animationDelay: '350ms' }}
         >
-          🔒 Privacy First: Your resume is processed ephemerally in memory and is never stored on
-          our servers.
+          🔒 Privacy: this audit is processed in memory only — your uploaded file is not stored.
+          Anything you save to your Vault stays under your Google account and is deletable anytime.
         </p>
       </div>
 
