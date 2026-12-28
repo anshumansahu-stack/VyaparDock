@@ -16,13 +16,14 @@ import { AuthContext } from './AuthContext'
 // REDIRECT-FIX — Google Sign-In runs ux_mode='redirect' (see
 // AuthNavbarControls.jsx): clicking the button navigates the CURRENT TAB to
 // Google's OAuth screen instead of calling window.open(), so popup blockers
-// and privacy extensions can never intercept it. On success Google returns
-// the browser to login_uri (= window.location.origin) carrying the signed-JWT
-// id_token in the URL fragment (#credential=<jwt>). This helper extracts that
-// credential — fragment first, query-string fallback, legacy id_token alias —
-// and scrubs the consumed params from the address bar via
-// history.replaceState so the JWT never lingers in the URL, browser history,
-// or referrer headers.
+// and privacy extensions can never intercept it. login_uri now points at the
+// backend (/api/auth/google/redirect), which consumes the form_post credential
+// and 303-redirects the browser to {FRONTEND_URL}/vault with a clean URL — so
+// this fragment reader is a DEFENSIVE FALLBACK for any delivery variant that
+// still lands the signed-JWT id_token on the SPA (#credential=<jwt> fragment,
+// query-string or legacy id_token alias). It scrubs the consumed params from
+// the address bar via history.replaceState so the JWT never lingers in the
+// URL, browser history, or referrer headers.
 const readGoogleRedirectCredential = () => {
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
   const query = new URLSearchParams(window.location.search)

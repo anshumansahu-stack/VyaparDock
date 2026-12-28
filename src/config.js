@@ -19,6 +19,11 @@ export const GENERATE_RESUME_DRAFT_ENDPOINT = `${API_BASE_URL}/generate-resume-d
 // serves these under a single /api-prefixed path in every environment.
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 export const AUTH_GOOGLE_ENDPOINT = `${apiBaseUrl}/api/auth/google`;
+// REDIRECT-FIX — Google GIS ux_mode='redirect' form_post callback: <GoogleLogin
+// login_uri> points HERE so Google's POST lands on FastAPI (which verifies the
+// credential and 303-redirects to {FRONTEND_URL}/vault) instead of the Vercel
+// static frontend (405 on POST). Works on both backends via API_BASE_URL.
+export const AUTH_GOOGLE_REDIRECT_ENDPOINT = `${apiBaseUrl}/api/auth/google/redirect`;
 export const AUTH_ME_ENDPOINT = `${apiBaseUrl}/api/auth/me`;
 export const AUTH_LOGOUT_ENDPOINT = `${apiBaseUrl}/api/auth/logout`;
 export const VAULT_ENDPOINT = `${apiBaseUrl}/api/vault`;

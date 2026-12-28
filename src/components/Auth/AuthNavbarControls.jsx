@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { GoogleLogin } from '@react-oauth/google'
 import { toast } from 'react-toastify'
-import { GOOGLE_CLIENT_ID } from '../../config'
+import { AUTH_GOOGLE_REDIRECT_ENDPOINT, GOOGLE_CLIENT_ID } from '../../config'
 import { useAuth } from './AuthContext'
 import CompletionRing from './CompletionRing'
 import { completionColor } from './completionColor'
@@ -29,19 +29,21 @@ const triggerClasses =
 // ux_mode='redirect' — clicking "Sign in with Google" navigates the CURRENT
 // TAB straight to Google's OAuth screen, so window.open() is NEVER called and
 // popup blockers / privacy extensions can never intercept the flow. On success
-// Google returns the browser to login_uri (= window.location.origin —
-// https://vyapar-dock.vercel.app in prod, http://localhost:5173 in dev)
-// carrying the SAME { credential } signed-JWT id_token that POST
-// /api/auth/google verifies via google.oauth2.id_token.verify_oauth2_token;
-// AuthProvider consumes that URL fragment on mount (see the REDIRECT-FIX
-// effect in AuthProvider.jsx) — onSuccess is ignored by the redirect UX, so
-// the credential no longer rides a callback here. theme='filled_black' + pill
-// shape keep the Google-rendered button clean on the dark navbar; onError
-// still surfaces as a visible toast + console error.
+// Google form_post-POSTs the SAME { credential } signed-JWT id_token that
+// POST /api/auth/google verifies via google.oauth2.id_token.verify_oauth2_token
+// to login_uri — which points at the BACKEND (/api/auth/google/redirect, via
+// AUTH_GOOGLE_REDIRECT_ENDPOINT so it rides API_BASE_URL: localhost:8000 in
+// dev, vyapardock-backend.onrender.com in prod) instead of the Vercel static
+// frontend, which answers 405 to POST. The backend runs the identical
+// verify → upsert → session-cookie pipeline and 303-redirects the browser to
+// {FRONTEND_URL}/vault already authenticated (AuthProvider's fragment handler
+// remains as a defensive fallback). onSuccess is ignored by the redirect UX.
+// theme='filled_black' + pill shape keep the Google-rendered button clean on
+// the dark navbar; onError still surfaces as a visible toast + console error.
 const GoogleSignInButton = () => (
   <GoogleLogin
     ux_mode='redirect'
-    login_uri={window.location.origin}
+    login_uri={AUTH_GOOGLE_REDIRECT_ENDPOINT}
     onError={() => {
       toast.error(
         'Google sign-in failed — check the browser console (invalid client ID or unauthorized origin).',
