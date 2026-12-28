@@ -1,5 +1,4 @@
 {
-  "//": "POPUP-FIX: Cross-Origin-Opener-Policy: same-origin-allow-popups keeps window.opener intact for Google OAuth popups (accounts.google.com) opened from the GIS iframe flow on vyapar-dock.vercel.app — the default 'same-origin' COOP would sever the opener and break the handoff. The SPA rewrite sends every client-side route to index.html; Vite serves hashed /assets/* before rewrites apply.",
   "headers": [
     {
       "source": "/(.*)",
