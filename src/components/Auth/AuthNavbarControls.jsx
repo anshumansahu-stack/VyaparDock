@@ -25,38 +25,29 @@ const triggerClasses =
 // only ever runs underneath a mounted GoogleOAuthProvider (main.jsx mounts the
 // provider only when GOOGLE_CLIENT_ID exists).
 //
-// TOKEN-FIX: useGoogleLogin's implicit flow (GIS oauth2.initTokenClient →
-// requestAccessToken) delivers an { access_token } — it NEVER returns the
-// { credential } (signed JWT id_token) that POST /api/auth/google verifies via
-// google.oauth2.id_token.verify_oauth2_token. The <GoogleLogin /> component
-// uses accounts.id.initialize + renderButton instead, whose callback natively
-// returns { credential, clientId, select_by } — exactly the id_token the
-// backend expects, forwarded untouched to AuthProvider.loginWithGoogle.
-// theme='filled_black' + pill shape keep the Google-rendered iframe button
-// clean on the dark navbar; every failure path still surfaces as a visible
-// toast + console error.
-const GoogleSignInButton = ({ onCredential }) => (
+// REDIRECT-FIX (supersedes the old popup TOKEN-FIX): <GoogleLogin> now runs
+// ux_mode='redirect' — clicking "Sign in with Google" navigates the CURRENT
+// TAB straight to Google's OAuth screen, so window.open() is NEVER called and
+// popup blockers / privacy extensions can never intercept the flow. On success
+// Google returns the browser to login_uri (= window.location.origin —
+// https://vyapar-dock.vercel.app in prod, http://localhost:5173 in dev)
+// carrying the SAME { credential } signed-JWT id_token that POST
+// /api/auth/google verifies via google.oauth2.id_token.verify_oauth2_token;
+// AuthProvider consumes that URL fragment on mount (see the REDIRECT-FIX
+// effect in AuthProvider.jsx) — onSuccess is ignored by the redirect UX, so
+// the credential no longer rides a callback here. theme='filled_black' + pill
+// shape keep the Google-rendered button clean on the dark navbar; onError
+// still surfaces as a visible toast + console error.
+const GoogleSignInButton = () => (
   <GoogleLogin
-    onSuccess={(credentialResponse) => {
-      const credential = credentialResponse?.credential
-      if (!credential) {
-        toast.error(
-          'Google sign-in returned no ID token — verify VITE_GOOGLE_CLIENT_ID is a Web application client ID authorized for http://localhost:5173.',
-        )
-        console.error(
-          '[Auth] GoogleLogin credential response missing `credential`:',
-          credentialResponse,
-        )
-        return
-      }
-      onCredential(credential)
-    }}
+    ux_mode='redirect'
+    login_uri={window.location.origin}
     onError={() => {
       toast.error(
-        'Google sign-in failed — check the browser console (invalid client ID, unauthorized origin, or blocked popup).',
+        'Google sign-in failed — check the browser console (invalid client ID or unauthorized origin).',
       )
       console.error(
-        '[Auth] <GoogleLogin> onError — verify GOOGLE_CLIENT_ID and Authorized JavaScript origins (http://localhost:5173) in Google Cloud Console.',
+        '[Auth] <GoogleLogin> onError — verify GOOGLE_CLIENT_ID and Authorized JavaScript origins (https://vyapar-dock.vercel.app, http://localhost:5173) in Google Cloud Console.',
       )
     }}
     theme='filled_black'
@@ -83,7 +74,10 @@ const UnconfiguredSignInButton = () => (
 const AuthNavbarControls = () => {
   const navigate = useNavigate()
   const location = useLocation()
-  const { user, completion, authStatus, loginWithGoogle, logout } = useAuth()
+  // loginWithGoogle is intentionally NOT consumed here — the redirect UX
+  // returns the credential in the URL fragment, which AuthProvider consumes
+  // on mount (REDIRECT-FIX), so the navbar only needs the session state.
+  const { user, completion, authStatus, logout } = useAuth()
   const containerRef = useRef(null)
   const [open, setOpen] = useState(false)
 
@@ -121,11 +115,7 @@ const AuthNavbarControls = () => {
   }
 
   if (!user) {
-    return GOOGLE_CLIENT_ID ? (
-      <GoogleSignInButton onCredential={loginWithGoogle} />
-    ) : (
-      <UnconfiguredSignInButton />
-    )
+    return GOOGLE_CLIENT_ID ? <GoogleSignInButton /> : <UnconfiguredSignInButton />
   }
 
   const handleLogout = async () => {

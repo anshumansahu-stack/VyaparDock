@@ -13,6 +13,39 @@ import { AuthContext } from './AuthContext'
 // (credentials: 'include'); the backend is same-site in dev (localhost ports
 // never affect SameSite), so the lax cookie flows without any extra config.
 
+// REDIRECT-FIX — Google Sign-In runs ux_mode='redirect' (see
+// AuthNavbarControls.jsx): clicking the button navigates the CURRENT TAB to
+// Google's OAuth screen instead of calling window.open(), so popup blockers
+// and privacy extensions can never intercept it. On success Google returns
+// the browser to login_uri (= window.location.origin) carrying the signed-JWT
+// id_token in the URL fragment (#credential=<jwt>). This helper extracts that
+// credential — fragment first, query-string fallback, legacy id_token alias —
+// and scrubs the consumed params from the address bar via
+// history.replaceState so the JWT never lingers in the URL, browser history,
+// or referrer headers.
+const readGoogleRedirectCredential = () => {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const query = new URLSearchParams(window.location.search)
+  const credential =
+    hash.get('credential') ||
+    hash.get('id_token') ||
+    query.get('credential') ||
+    query.get('id_token') ||
+    null
+  const scrubUrl = () => {
+    const params = new URLSearchParams(window.location.search)
+    params.delete('credential')
+    params.delete('id_token')
+    const qs = params.toString()
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${qs ? `?${qs}` : ''}`,
+    )
+  }
+  return { credential, scrubUrl }
+}
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null)
   const [vault, setVault] = useState(null)
@@ -111,6 +144,27 @@ export const AuthProvider = ({ children }) => {
     },
     [applySession],
   )
+
+  // REDIRECT-FIX — consume the Google redirect callback on mount: when
+  // <GoogleLogin ux_mode='redirect'> returns, the ID token rides in the URL
+  // fragment (#credential=<jwt>). Read it once, scrub it from the address bar
+  // SYNCHRONOUSLY (so StrictMode's double-mount can never double-post and a
+  // refresh never replays a consumed token), then forward it through the exact
+  // same POST /api/auth/google path the popup flow used — the welcome toast
+  // and session apply are already handled inside loginWithGoogle.
+  useEffect(() => {
+    const { credential, scrubUrl } = readGoogleRedirectCredential()
+    if (!credential) return undefined
+    scrubUrl()
+    // Wrapped in an async function (same pattern as the silent `restore`
+    // effect above) so no setState ever runs synchronously inside the effect
+    // body — keeps react-hooks/set-state-in-effect quiet.
+    const consumeRedirect = async () => {
+      await loginWithGoogle(credential)
+    }
+    consumeRedirect()
+    return undefined
+  }, [loginWithGoogle])
 
   const logout = useCallback(async () => {
     try {
