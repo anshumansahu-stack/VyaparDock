@@ -19,6 +19,8 @@
 //     provenance onto /api/vault/jobs/{jobId}/status.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { VAULT_ENDPOINT } from '../../config'
+// SESSION-TOKEN — credentials 'include' + Authorization: Bearer fallback.
+import { authFetch } from '../../utils/authToken'
 import { ApplyNowAnchor } from './ApplyNowAnchor'
 
 // The four application stages (the backend's JOB_STATUSES contract) → the
@@ -107,7 +109,7 @@ export const ApplyToSavedJobDropdown = ({
     setLoading(true)
     setLoadError('')
     try {
-      const response = await fetch(VAULT_ENDPOINT, { credentials: 'include' })
+      const response = await authFetch(VAULT_ENDPOINT)
       if (response.status === 401) {
         setJobs([])
         return

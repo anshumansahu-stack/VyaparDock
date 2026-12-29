@@ -21,6 +21,8 @@ import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
 import { QUICKCRAFT_AUTOSELECT_ENDPOINT, VAULT_ARTIFACT_JD_ENDPOINT } from '../../config'
+// SESSION-TOKEN — credentials 'include' + Authorization: Bearer fallback.
+import { authFetch } from '../../utils/authToken'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import {
   consumeGarudStopToast,
@@ -86,10 +88,9 @@ const GarudAutoSelectModal = ({
   // backend dedups identical normalized text by bumping the existing entry).
   const saveJDToVault = async (text) => {
     try {
-      const response = await fetch(VAULT_ARTIFACT_JD_ENDPOINT, {
+      const response = await authFetch(VAULT_ARTIFACT_JD_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ text }),
       })
       if (!response.ok) {

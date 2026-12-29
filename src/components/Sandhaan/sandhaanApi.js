@@ -17,6 +17,9 @@ import {
   SKILLS_LIBRARY_ENDPOINT,
   SKILLS_NORMALIZE_ENDPOINT,
 } from '../../config'
+// SESSION-TOKEN — the session-gated calls ride authFetch: credentials
+// 'include' + Authorization: Bearer fallback for strict cookie blockers.
+import { authFetch } from '../../utils/authToken'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
@@ -35,7 +38,7 @@ const readDetail = async (response, fallback) => {
 // + hidden per-entry skillBags). Returns { guest: true, skills: [] } on a 401
 // so the workspace can show the populate-your-vault banner instead of failing.
 export const fetchProfileSkills = async () => {
-  const response = await fetch(SANDHAAN_PROFILE_SKILLS_ENDPOINT, { credentials: 'include' })
+  const response = await authFetch(SANDHAAN_PROFILE_SKILLS_ENDPOINT)
   if (response.status === 401) return { guest: true, skills: [] }
   if (!response.ok) {
     throw new Error(await readDetail(response, 'Could not load your profile skills.'))
@@ -48,10 +51,9 @@ export const fetchProfileSkills = async () => {
 // backend serves filter/pill/sort toggles from its lazy Jooble cache, so
 // rapid re-searches never burn upstream API quota.
 export const searchJobs = async (payload) => {
-  const response = await fetch(SANDHAAN_SEARCH_ENDPOINT, {
+  const response = await authFetch(SANDHAAN_SEARCH_ENDPOINT, {
     method: 'POST',
     headers: JSON_HEADERS,
-    credentials: 'include',
     body: JSON.stringify(payload),
   })
   if (!response.ok) {
@@ -79,10 +81,9 @@ const jobSaveBody = (job) => ({
 })
 
 const postJson = async (url, body, fallback) => {
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: 'POST',
     headers: JSON_HEADERS,
-    credentials: 'include',
     body: JSON.stringify(body),
   })
   if (!response.ok) {
@@ -136,10 +137,9 @@ export const updateJobStatus = async (jobId, status, provenance) => {
   const resumeTitle = String(provenance?.appliedResumeTitle || '').trim()
   if (resumeId) body.appliedResumeId = resumeId
   if (resumeTitle) body.appliedResumeTitle = resumeTitle
-  const response = await fetch(VAULT_JOB_STATUS_ENDPOINT(jobId), {
+  const response = await authFetch(VAULT_JOB_STATUS_ENDPOINT(jobId), {
     method: 'PATCH',
     headers: JSON_HEADERS,
-    credentials: 'include',
     body: JSON.stringify(body),
   })
   if (!response.ok) {

@@ -11,6 +11,8 @@ import { useState } from 'react'
 import { toast } from 'react-toastify'
 import { useAuth } from '../Auth/AuthContext'
 import { VAULT_RESUME_ENDPOINT } from '../../config'
+// SESSION-TOKEN — credentials 'include' + Authorization: Bearer fallback.
+import { authFetch } from '../../utils/authToken'
 import { renameActiveResume, useActiveResume } from './activeResumeStore'
 
 const ActiveResumeBadge = ({ className = '' }) => {
@@ -39,10 +41,9 @@ const ActiveResumeBadge = ({ className = '' }) => {
     }
     setRenaming(true)
     try {
-      const response = await fetch(VAULT_RESUME_ENDPOINT(active.resumeId), {
+      const response = await authFetch(VAULT_RESUME_ENDPOINT(active.resumeId), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ title: next }),
       })
       const data = await response.json().catch(() => ({}))

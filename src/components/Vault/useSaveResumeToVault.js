@@ -18,6 +18,8 @@ import { toast } from 'react-toastify'
 import Swal from 'sweetalert2'
 import { useAuth } from '../Auth/AuthContext'
 import { VAULT_RESUME_ENDPOINT, VAULT_RESUMES_ENDPOINT } from '../../config'
+// SESSION-TOKEN — credentials 'include' + Authorization: Bearer fallback.
+import { authFetch } from '../../utils/authToken'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import { getActiveResume, markResumeSaved, setActiveResume } from './activeResumeStore'
 
@@ -195,10 +197,9 @@ export const useSaveResumeToVault = () => {
             if (!isConfirmed) return { saved: false, resume: current }
             newTitle = String(labelInput || '').trim()
           }
-          const response = await fetch(VAULT_RESUMES_ENDPOINT, {
+          const response = await authFetch(VAULT_RESUMES_ENDPOINT, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify({ title: newTitle, ...payload }),
           })
           const data = await response.json().catch(() => ({}))
@@ -225,10 +226,9 @@ export const useSaveResumeToVault = () => {
         // SAVE with an open file → atomic in-place overwrite (PUT) of the SAME
         // resumeId — payload + updatedAt refresh, no duplicate clone, title
         // preserved (renames ride the badge's inline rename / PATCH).
-        const response = await fetch(VAULT_RESUME_ENDPOINT(targetId), {
+        const response = await authFetch(VAULT_RESUME_ENDPOINT(targetId), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
           body: JSON.stringify(payload),
         })
         const data = await response.json().catch(() => ({}))

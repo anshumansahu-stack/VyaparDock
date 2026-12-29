@@ -12,6 +12,11 @@
 // tree without prop drilling or context rewiring.
 import { useSyncExternalStore } from 'react'
 import { toast } from 'react-toastify'
+// SESSION-TOKEN — every tracked Garud request rides authFetch: credentials
+// 'include' + Authorization: Bearer fallback. The auth-gated /api/vault/*
+// endpoints (quickcraft auto-select, project ingest) depend on it; the public
+// AI endpoints simply ignore the extra header (backend CORS allows creds).
+import { authFetch } from './authToken'
 
 let activeRequests = 0
 const listeners = new Set()
@@ -111,7 +116,7 @@ export const startJdProcessingRequest = (url, options = {}, { onWait } = {}) => 
       controller.abort()
     }
   }, 1000)
-  const promise = fetch(url, { ...options, signal: controller.signal })
+  const promise = authFetch(url, { ...options, signal: controller.signal })
     .catch((error) => {
       if (cancelled) throw new JdProcessingCancelledError()
       if (safetyAborted || error?.name === 'AbortError') throw new JdProcessingTimeoutError()

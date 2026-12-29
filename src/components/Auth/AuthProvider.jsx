@@ -7,6 +7,10 @@ import {
   VAULT_ENDPOINT,
 } from '../../config'
 import { AuthContext } from './AuthContext'
+// SESSION-TOKEN — authFetch always sends credentials: 'include' (the cookie
+// path) AND attaches Authorization: Bearer whenever a #token= fragment JWT is
+// stored in sessionStorage (the strict-third-party-cookie-blocker path).
+import { authFetch, clearStoredSessionToken } from '../../utils/authToken'
 
 // Subphase 2B — auth session provider. Owns { user, vault, completion } and
 // the four context actions. Every request rides the HTTP-only session cookie
@@ -86,7 +90,7 @@ export const AuthProvider = ({ children }) => {
     let cancelled = false
     const restore = async () => {
       try {
-        const response = await fetch(AUTH_ME_ENDPOINT, { credentials: 'include' })
+        const response = await authFetch(AUTH_ME_ENDPOINT)
         if (!response.ok) {
           if (!cancelled) clearSession()
           return
@@ -106,10 +110,9 @@ export const AuthProvider = ({ children }) => {
   const loginWithGoogle = useCallback(
     async (credential) => {
       try {
-        const response = await fetch(AUTH_GOOGLE_ENDPOINT, {
+        const response = await authFetch(AUTH_GOOGLE_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
           body: JSON.stringify({ credential }),
         })
         const data = await response.json().catch(() => ({}))
@@ -169,17 +172,20 @@ export const AuthProvider = ({ children }) => {
 
   const logout = useCallback(async () => {
     try {
-      await fetch(AUTH_LOGOUT_ENDPOINT, { method: 'POST', credentials: 'include' })
+      await authFetch(AUTH_LOGOUT_ENDPOINT, { method: 'POST' })
     } catch {
       // Best effort — the local session is cleared regardless.
     }
+    // SESSION-TOKEN — the Bearer fallback dies with the logout (the endpoint
+    // above already cleared the HTTP-only cookie).
+    clearStoredSessionToken()
     clearSession()
     toast.info('Logged out')
   }, [clearSession])
 
   const refreshVault = useCallback(async () => {
     try {
-      const response = await fetch(VAULT_ENDPOINT, { credentials: 'include' })
+      const response = await authFetch(VAULT_ENDPOINT)
       if (!response.ok) return null
       const data = await response.json()
       setVault(data?.vault ?? null)
@@ -192,10 +198,9 @@ export const AuthProvider = ({ children }) => {
   }, [])
 
   const updateVault = useCallback(async (nextVault) => {
-    const response = await fetch(VAULT_ENDPOINT, {
+    const response = await authFetch(VAULT_ENDPOINT, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify(nextVault),
     })
     const data = await response.json().catch(() => ({}))

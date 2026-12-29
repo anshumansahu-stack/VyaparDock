@@ -16,6 +16,9 @@ import { toast } from 'react-toastify'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../Auth/AuthContext'
 import { completionColor } from '../Auth/completionColor'
+// SESSION-TOKEN — every /api/vault call rides authFetch: credentials
+// 'include' + Authorization: Bearer fallback for strict cookie blockers.
+import { authFetch } from '../../utils/authToken'
 import { sanitizeSkillTagList } from '../Create_Resume/utils/tagUtils'
 // Phase 1 — strict ISO date contract + the save-path validation helpers
 // (the /vault editor mirrors the builder's DateEntry rules + the backend's
@@ -528,9 +531,8 @@ const VaultPage = () => {
     if (!confirmed) return
     setDeletingId(id)
     try {
-      const response = await fetch(VAULT_ARTIFACT_DELETE_ENDPOINT(bucket, id), {
+      const response = await authFetch(VAULT_ARTIFACT_DELETE_ENDPOINT(bucket, id), {
         method: 'DELETE',
-        credentials: 'include',
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -615,10 +617,9 @@ const VaultPage = () => {
     const resumeId = String(resume?.id || '')
     if (!title || !resumeId) return
     try {
-      const response = await fetch(VAULT_RESUME_ENDPOINT(resumeId), {
+      const response = await authFetch(VAULT_RESUME_ENDPOINT(resumeId), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ title }),
       })
       const data = await response.json().catch(() => ({}))
@@ -648,9 +649,8 @@ const VaultPage = () => {
     if (!confirmed) return
     setDeletingId(id)
     try {
-      const response = await fetch(VAULT_RESUME_ENDPOINT(id), {
+      const response = await authFetch(VAULT_RESUME_ENDPOINT(id), {
         method: 'DELETE',
-        credentials: 'include',
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -682,9 +682,8 @@ const VaultPage = () => {
     if (!confirmed) return
     setDeletingId(id)
     try {
-      const response = await fetch(VAULT_JOB_ENDPOINT(id), {
+      const response = await authFetch(VAULT_JOB_ENDPOINT(id), {
         method: 'DELETE',
-        credentials: 'include',
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -762,9 +761,8 @@ const VaultPage = () => {
     if (!result.isConfirmed) return
     setClearingId(bucketKey)
     try {
-      const response = await fetch(VAULT_CLEAR_ENDPOINT(config.endpoint), {
+      const response = await authFetch(VAULT_CLEAR_ENDPOINT(config.endpoint), {
         method: 'DELETE',
-        credentials: 'include',
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {

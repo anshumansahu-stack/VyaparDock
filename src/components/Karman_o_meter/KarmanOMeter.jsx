@@ -6,6 +6,8 @@ import { useAuth } from '../Auth/AuthContext'
 import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 import { allowClick } from '../../utils/clickGuard'
 import { startJdProcessingRequest } from '../../utils/garudRequests'
+// SESSION-TOKEN — credentials 'include' + Authorization: Bearer fallback.
+import { authFetch } from '../../utils/authToken'
 import { ROMContext } from './ROMContext'
 import { normalizeDiagnostic, persistResults, clearStoredPrebuiltResume } from './ROMContext'
 import NotSubmitted from './ROMComps/NotSubmitted'
@@ -65,10 +67,9 @@ const KarmanOMeter = () => {
     }).then(async (result) => {
       if (!result?.isConfirmed) return
       try {
-        const response = await fetch(VAULT_ARTIFACT_JD_ENDPOINT, {
+        const response = await authFetch(VAULT_ARTIFACT_JD_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
           body: JSON.stringify({ text }),
         })
         if (!response.ok) {
