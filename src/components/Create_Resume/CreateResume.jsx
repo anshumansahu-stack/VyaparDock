@@ -40,8 +40,11 @@ import { useAuth } from '../Auth/AuthContext'
 // the active resume's provenance).
 import { ApplyToSavedJobDropdown } from '../common/ApplyToSavedJobDropdown'
 import { deriveSectionOrder } from '../QuickCraftWorkspace/canvasModel'
+// VECTOR-PDF — the direct @react-pdf/renderer blob download behind every
+// "Download PDF ↓" button (true selectable vector text; NO print dialog,
+// NO canvas capture — the window.print() pipeline is fully retired here).
+import { downloadVectorResumePdf } from '../resume/resumePdf'
 import { API_BASE_URL } from '../../config'
-import { COMPACT_SWAL_CLASS, COMPACT_SWAL_WIDTH } from '../../swalCompact'
 // Phase 6C (Task 1) — `stableKey` (exported) hashes the live form with the
 // EXACT function the save hook used when the unit was persisted, so the
 // "Unsaved Changes" blocker can tell a saved file from a genuinely edited one.
@@ -755,81 +758,35 @@ const CreateResume = () => {
     }, 150)
   }
 
-  const [isPrinting, setIsPrinting] = useState(false)
+  // VECTOR-PDF — the lock + spinner state for every "Download PDF ↓" button
+  // while the @react-pdf/renderer blob generates. The old isPrinting print
+  // state, the triggerPrint window.print() pipeline and the pre-print
+  // SweetAlert instruction modal are fully RETIRED: the exported PDF is a
+  // TRUE vector text file generated in-memory (components/resume/resumePdf.js),
+  // never a print-dialog raster. DataContext still serves `isPrinting: false`
+  // so the on-screen preview consumers (Page/ImageContainer/Separator) keep
+  // their existing contract untouched.
+  const [pdfGenerating, setPdfGenerating] = useState(false)
 
-  const triggerPrint = () => {
-    const element = document.querySelector('.papertoprint');
-    if (!element) return;
-
-    element.scrollTop = 0;
-
-    // Temporarily rename the document so the browser defaults to
-    // "FirstName_LastName.pdf" when the user picks "Save as PDF" in the
-    // print dialog. Restored once printing finishes.
-    const originalTitle = document.title;
-    document.title = `${liveData?.firstname || 'VyaparDock'}_${liveData?.lastname || 'Resume'}`;
-
-    setIsPrinting(true);
-
-    let settled = false;
-    let fallbackTimer = null;
-    const finishPrint = () => {
-      if (settled) return;
-      settled = true;
-      window.removeEventListener('afterprint', finishPrint);
-      clearTimeout(fallbackTimer);
-      document.title = originalTitle; // restore the clean tab title
-      setIsPrinting(false);
-    };
-
-    window.addEventListener('afterprint', finishPrint, { once: true });
-    // Safety fallback for browsers/environments where `afterprint` never fires.
-    fallbackTimer = setTimeout(finishPrint, 60000);
-
-    // Native vector print pipeline → 100% selectable, ATS/OCR-parseable text.
-    window.print();
-
-    toast.info('Print dialog opened — choose "Save as PDF" for a text-selectable, ATS-friendly resume.');
-  };
-
-  // FINAL v2.1 — pre-download PDF guide (compact 380px dialog, shared
-  // swalCompact chrome): briefly instructs the user to set Paper size A4 ·
-  // Scale 100% (or Default) · Margins Minimum in the browser print dialog —
-  // NO CSS margin overrides (the native vector print pipeline stays intact;
-  // the 194mm @media print rules remain the only print CSS). Confirming
-  // closes the dialog cleanly and fires window.print().
-  const showGarudPrintTip = async () => {
-    const result = await Swal.fire({
-      title: '<strong>Before we print…</strong>',
-      html:
-        `In your browser's print dialog, set:<br/>` +
-        `• <b>Paper size:</b> A4<br/>` +
-        `• <b>Scale:</b> 100% (or Default)<br/>` +
-        `• <b>Margins:</b> Minimum` +
-        `<br/><br/><span style='font-size:0.85em;opacity:0.7'>Then choose <b>Save as PDF</b> for a text-selectable, ATS-friendly resume.</span>`,
-      icon: 'info',
-      color: 'white',
-      width: COMPACT_SWAL_WIDTH,
-      customClass: COMPACT_SWAL_CLASS,
-      showCancelButton: true,
-      confirmButtonText: '<b>Continue to Print / Save PDF</b>',
-      cancelButtonText: '<b>Cancel</b>',
-    });
-    if (result.isConfirmed) {
-      // Wait 150ms so the modal DOM fully unmounts before window.print() —
-      // belt-and-braces with the .swal2-container @media print hiding rule,
-      // guaranteeing no SweetAlert2 watermark leaks into the printed PDF.
-      await new Promise((r) => setTimeout(r, 150));
-      triggerPrint();
-    }
-  };
-
-  const downloadResume = () => {
+  // VECTOR-PDF — "Download PDF ↓" (and the Stepper's "Save PDF ↓"): generates
+  // the TRUE vector PDF in-memory via @react-pdf/renderer
+  // (components/resume/resumePdf.js → ResumePdfDocument.jsx) and downloads
+  // the blob immediately. NO window.print(), NO print dialog, NO @media print
+  // capture, NO canvas rasterization, NO pre-print instruction modal. Every
+  // existing guardrail is preserved: Guardrail 1 (Garud AI busy lock), the
+  // allowClick spam guard, and the pending-Garud-entry validation gate.
+  // Generation reads the LIVE form values (methods.getValues() is always the
+  // latest state — never a stale watch() snapshot). The optional sectionOrder
+  // rides along when the resume was loaded from a Vault unit (the persisted
+  // deriveSectionOrder snapshot); otherwise ResumePdfDocument falls back to
+  // its per-template canonical order. The /view_form action-bar button locks
+  // + spins while pdfGenerating is true.
+  const downloadResume = async () => {
     // Guardrail 1 + spam guard (FINAL v2.1) — locked while any per-entry Garud
     // AI enhancement is in flight; rapid repeated clicks are blocked with the
     // single throttled "Yo, calm down! Too many clicks!" toast.
     if (!allowClick('builder-pdf')) return
-    if (garudAiBusy) return
+    if (garudAiBusy || pdfGenerating) return
     // Garud validation gate — block the PDF export while ANY Garud AI
     // generated entry is still 'pending' (explicit pending/accepted/rejected
     // statuses; review them in the 🦅 Garud popover or via Approve & Finalize).
@@ -851,17 +808,25 @@ const CreateResume = () => {
       return;
     }
 
-    // Guarantee exactly ONE full-scale .papertoprint sheet prints: on builder
-    // routes the live PagePreview copy is .no-print, so jump to the clean
-    // view_form sheet first and surface the Garud tip once it mounts — the
-    // confirmed window.print() then always targets the clean sheet.
-    if (!isViewForm) {
-      toast.info('Opening the printable resume sheet…')
-      navigate('/edit_resume/view_form')
-      setTimeout(showGarudPrintTip, 500)
-      return
+    const resumeValues = methods.getValues() || {}
+    const template = selectedTemplate || 'classic'
+    const firstName = String(resumeValues.firstname || '').trim() || 'VyaparDock'
+    const lastName = String(resumeValues.lastname || '').trim() || 'Resume'
+    setPdfGenerating(true)
+    try {
+      await downloadVectorResumePdf(
+        resumeValues,
+        template,
+        Array.isArray(resumeValues.sectionOrder) ? resumeValues.sectionOrder : null,
+        `${firstName}_${lastName}_Resume.pdf`,
+      )
+      toast.success('Vector PDF downloaded — selectable, ATS/Karman-ready text.')
+    } catch (error) {
+      toast.error('PDF generation failed — please try again.')
+      console.error('[ResumePDF] generation failed:', error)
+    } finally {
+      setPdfGenerating(false)
     }
-    showGarudPrintTip()
   };
 
   // /view_form top bar — closed-loop Re-Audit: serialize the live builder CV
@@ -1128,8 +1093,7 @@ const CreateResume = () => {
       totalSteps: FORM_STEPS.length,
       handleResetAllData,
       handleResetCurrentPage,
-      isPrinting,
-      setIsPrinting,
+      isPrinting: false,
       downloadResume,
       completeFormValidation,
       selectedTemplate,
@@ -1202,15 +1166,33 @@ const CreateResume = () => {
               <button
                 type="button"
                 onClick={downloadResume}
-                aria-disabled={garudAiBusy ? 'true' : undefined}
-                title={garudAiBusy ? 'Wait for Garud AI to finish processing' : undefined}
+                aria-disabled={garudAiBusy || pdfGenerating ? 'true' : undefined}
+                title={
+                  garudAiBusy
+                    ? 'Wait for Garud AI to finish processing'
+                    : pdfGenerating
+                      ? 'Generating your vector PDF…'
+                      : undefined
+                }
                 className={
                   "inline-flex h-10 items-center rounded-full border border-teal-400/50 bg-teal-500/25 px-4 text-xs md:text-sm font-bold text-teal-100 shadow-md shadow-teal-500/20 transition-all duration-200 ease-out hover:bg-teal-500/40 hover:text-white" +
-                  (garudAiBusy ? ' cursor-not-allowed opacity-50 saturate-50' : '')
+                  (garudAiBusy || pdfGenerating ? ' cursor-not-allowed opacity-50 saturate-50' : '')
                 }
               >
-                {/* Phase 3 (Task 5) — renamed from "Save PDF ↓". */}
-                Download PDF ↓
+                {/* Phase 3 (Task 5) — renamed from "Save PDF ↓". VECTOR-PDF —
+                    the inline spinner + lock ride pdfGenerating while the
+                    @react-pdf/renderer blob generates. */}
+                {pdfGenerating ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-100 border-t-transparent"
+                      aria-hidden="true"
+                    />
+                    Generating…
+                  </span>
+                ) : (
+                  'Download PDF ↓'
+                )}
               </button>
               {/* Phase 3 (Task 5) — "💾 Save Resume to Vault" + "＋ New Save
                   in Vault" share ONE hook instance: both buttons lock with an
